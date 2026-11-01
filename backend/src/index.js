@@ -1132,12 +1132,13 @@ export default {
           throw insertErr;
         }
 
+        const submitter = await verifySession(request, env).catch(() => null);
         const createdTask = {
           id: insertId,
           timestamp, shift, unit, pc_no, labeler_name,
-          national_id: maskNationalId(national_id, user ? user.role : "labeler"),
+          national_id: maskNationalId(national_id, submitter ? submitter.role : "labeler"),
           qtc_shift,
-          yubikey_email: maskYubikeyEmail(yubikey_email, user ? user.role : "labeler"),
+          yubikey_email: maskYubikeyEmail(yubikey_email, submitter ? submitter.role : "labeler"),
           qtc_name, stage, task_link, task_id, pass, modality, queue_name, object_count,
           created_at: timestamp,
           updated_at: nowIso,
@@ -1216,7 +1217,7 @@ export default {
       if (pathname === "/api/analytics/dataset" && request.method === "GET") {
         const maybeUser = await verifySession(request, env);
         const role = maybeUser ? maybeUser.role : "qt";
-        const isSupervisor = isAdminOrSuper(role);
+        const isSupervisor = isSupervisorOrAdmin(role);
         const roleScope = isSupervisor ? "supervisor" : "standard";
         const limitParam = parseInt(url.searchParams.get("limit") || "25000", 10);
         const limit = Math.min(25000, Math.max(1, isNaN(limitParam) ? 25000 : limitParam));
@@ -1634,7 +1635,7 @@ export default {
         const sourceParam = (url.searchParams.get("source") || "").toLowerCase().trim();
 
         const role = user ? user.role : "qt";
-        const isSupervisor = isAdminOrSuper(role);
+        const isSupervisor = isSupervisorOrAdmin(role);
         const roleScope = isSupervisor ? "supervisor" : "standard";
         const cacheKey = `tasks:${url.search}:${roleScope}`;
         const ifNoneMatch = request.headers.get("if-none-match");
@@ -1757,7 +1758,7 @@ export default {
           initialCursor = `${topItem.updated_at || topItem.created_at || topItem.timestamp}:${topItem.id}`;
         }
         const sync_meta = await getSyncMeta(env);
-        const responseObj = { ok: true, tasks, total, page, limit, cursor: initialCursor, sync_meta };
+        const responseObj = { ok: true, tasks, total, page, limit, has_more: hasMore, cursor: initialCursor, sync_meta };
         const responseBody = JSON.stringify(responseObj);
         // Robust ETag based on exact content payload + roleScope + source
         const etag = `"tasks-${sourceParam || 'all'}-${roleScope}-${hashContent(responseBody)}"`;
