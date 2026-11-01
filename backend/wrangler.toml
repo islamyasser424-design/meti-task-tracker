@@ -12,3 +12,9 @@ ENABLE_SCHEDULED_SYNC = "false"
 # Scheduled triggers (Disabled by default to prevent unexpected historical re-ingestion)
 # [triggers]
 # crons = ["*/15 * * * *"]
+
+# Isolated Cloudflare Staging Environment
+[env.staging]
+name = "meeg-secure-api-staging"
+compatibility_date = "2026-10-22"
+vars = { ALLOWED_ORIGIN = "*", ENABLE_SCHEDULED_SYNC = "false" }

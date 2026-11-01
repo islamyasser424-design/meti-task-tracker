@@ -13,6 +13,7 @@
     "wrangler": "^3.114.0"
   },
   "dependencies": {
-    "@libsql/client": "^0.18.0"
+    "@libsql/client": "^0.18.0",
+    "@tursodatabase/api": "^2.0.6"
   }
 }

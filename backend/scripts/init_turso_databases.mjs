@@ -36,10 +36,11 @@ function normalizeUrl(url) {
 
 async function runSqlBatch(client, sqlContent, dbName) {
   console.log(`\n[${dbName}] Applying schema...`);
-  const statements = sqlContent
-    .split(/;\s*[\r\n]+/)
+  const cleanSql = sqlContent.replace(/--.*$/gm, "");
+  const statements = cleanSql
+    .split(";")
     .map(s => s.trim())
-    .filter(s => s.length > 0 && !s.startsWith("--"));
+    .filter(s => s.length > 0);
 
   let applied = 0;
   for (const stmt of statements) {
