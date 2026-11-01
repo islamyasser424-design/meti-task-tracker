@@ -1,4 +1,4 @@
--- MEEG High-Performance Cloudflare D1 Schema with Comprehensive Indexing
+-- MEEG High-Performance Unified Schema with Comprehensive Indexing
 
 CREATE TABLE IF NOT EXISTS dashboard_users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS dashboard_users (
   password TEXT NOT NULL,
   full_name TEXT,
   role TEXT DEFAULT 'labeler',
-  created_at TEXT,
+  created_at TEXT DEFAULT (datetime('now')),
   allowed_pages TEXT DEFAULT '',
   status TEXT DEFAULT 'active',
   recovery_pin TEXT,
@@ -34,8 +34,8 @@ CREATE TABLE IF NOT EXISTS task_submissions (
   queue_name TEXT,
   object_count INTEGER DEFAULT 0,
   stage TEXT,
-  created_at TEXT,
-  updated_at TEXT,
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now')),
   source TEXT DEFAULT 'Live',
   submission_key TEXT UNIQUE
 );
@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS archive_2025 (
   modality TEXT,
   queue_name TEXT,
   object_count INTEGER DEFAULT 0,
-  created_at TEXT,
+  created_at TEXT DEFAULT (datetime('now')),
   source TEXT DEFAULT 'Archive 2025'
 );
 
@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS archive_2026 (
   modality TEXT,
   queue_name TEXT,
   object_count INTEGER DEFAULT 0,
-  created_at TEXT,
+  created_at TEXT DEFAULT (datetime('now')),
   source TEXT DEFAULT 'Archive 2026'
 );
 
@@ -89,7 +89,7 @@ CREATE TABLE IF NOT EXISTS custom_queues (
   name TEXT UNIQUE NOT NULL,
   highlight INTEGER DEFAULT 0,
   is_hidden INTEGER DEFAULT 0,
-  created_at TEXT
+  created_at TEXT DEFAULT (datetime('now'))
 );
 
 CREATE TABLE IF NOT EXISTS custom_qtc (
@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS custom_qtc (
   name TEXT NOT NULL,
   shift TEXT NOT NULL,
   role TEXT DEFAULT 'QTC',
-  created_at TEXT
+  created_at TEXT DEFAULT (datetime('now'))
 );
 
 CREATE TABLE IF NOT EXISTS deleted_tasks (
@@ -137,7 +137,17 @@ CREATE TABLE IF NOT EXISTS sync_lock (
   expires_at TEXT NOT NULL
 );
 
--- Crucial Indexes to prevent Full Table Scans and keep Row Reads under 1 row per query
+CREATE TABLE IF NOT EXISTS activity_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  action TEXT NOT NULL,
+  user_id INTEGER,
+  username TEXT,
+  details TEXT,
+  ip_address TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+
+-- Crucial Indexes
 CREATE INDEX IF NOT EXISTS idx_users_username ON dashboard_users(username);
 CREATE INDEX IF NOT EXISTS idx_tasks_task_id ON task_submissions(task_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_timestamp ON task_submissions(timestamp);
@@ -150,3 +160,4 @@ CREATE INDEX IF NOT EXISTS idx_tasks_pass ON task_submissions(pass);
 CREATE INDEX IF NOT EXISTS idx_tasks_modality ON task_submissions(modality);
 CREATE INDEX IF NOT EXISTS idx_a25_task_id ON archive_2025(task_id);
 CREATE INDEX IF NOT EXISTS idx_a26_task_id ON archive_2026(task_id);
+CREATE INDEX IF NOT EXISTS idx_logs_created ON activity_logs(created_at DESC);

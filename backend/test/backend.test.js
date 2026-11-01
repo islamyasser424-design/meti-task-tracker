@@ -244,4 +244,50 @@ describe("MEEG Secure Backend Comprehensive Test Suite", () => {
     assert.equal(delData.error, "forbidden");
   });
 
+  test("Health check endpoint reports Turso as database provider", async () => {
+    const req = new Request("https://worker.local/api/health", { method: "GET" });
+    const res = await worker.fetch(req, TEST_ENV);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.ok, true);
+    assert.equal(data.database_provider, "turso");
+  });
+
+  test("POST /api/setup/admin is locked when users exist without setup token", async () => {
+    const req = new Request("https://worker.local/api/setup/admin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: "newadmin",
+        password: "NewAdminPassword123!",
+        full_name: "New Admin"
+      })
+    });
+    const res = await worker.fetch(req, TEST_ENV);
+    assert.equal(res.status, 403);
+    const data = await res.json();
+    assert.equal(data.error, "forbidden");
+    assert.match(data.message, /permanently locked/i);
+  });
+
+  test("POST /api/setup/admin rejects password shorter than 8 characters", async () => {
+    const testEnvWithToken = { ...TEST_ENV, ADMIN_SETUP_TOKEN: "secure_setup_token_xyz" };
+    const req = new Request("https://worker.local/api/setup/admin", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Setup-Token": "secure_setup_token_xyz"
+      },
+      body: JSON.stringify({
+        username: "testadmin",
+        password: "123",
+        full_name: "Short Pw Admin"
+      })
+    });
+    const res = await worker.fetch(req, testEnvWithToken);
+    assert.equal(res.status, 400);
+    const data = await res.json();
+    assert.equal(data.error, "invalid_password");
+  });
+
 });

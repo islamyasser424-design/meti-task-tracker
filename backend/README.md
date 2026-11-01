@@ -1,32 +1,47 @@
-# MEEG backend (staging scaffold)
+# MEEG Secure Backend — Cloudflare Workers & Turso Multi-Database
 
-This Cloudflare Worker is an **unpublished, non-integrated starting point**, not a finished production migration. The existing public GitHub Pages client still talks directly to Turso and performs insecure client-side login.
+Unified secure backend service running on Cloudflare Workers, providing zero-credential frontend isolation, role-based access control, parameterized LibSQL database queries, and high-performance analytics.
 
-## Deploy prerequisites
-- Cloudflare account, a Worker domain and preferably a custom domain hosting the UI and API on the **same site**. Cookies from a workers.dev hostname to github.io are third-party/cross-site and may be blocked; a SameSite=Lax cookie will not work cross-site.
-- Turso read/write token held only in server-side secrets. Rotate all tokens embedded in public HTML/JS or git history.
-- Secure user migration: the old dashboard_users.password column contains legacy plaintext credentials. Worker login intentionally rejects them until migrated to PBKDF2-SHA256 with 310000+ iterations and fresh 16+ byte salt per account; ideally use Argon2id in a supported auth service.
-- Add rate limiting and anti-enumeration safeguards before exposing the login endpoint.
-- Move all dashboard.html, analytics.html, dashboard-ui.js and index.html direct database operations to purpose-specific protected endpoints, and enforce record-level permissions server-side.
-- Avoid exposing national IDs or YubiKey emails to unauthorized roles; restrict data exports.
-- Serve UI and API under the same origin, or design a robust same-site session setup with correct CORS and CSRF defenses.
-- Add browser end-to-end tests, logout/expiry testing and authorization coverage before promotion.
+## Architecture
 
-## Local dev (once Node and Wrangler are installed)
+- **Runtime**: Cloudflare Workers (Edge runtime via `@libsql/client/web`)
+- **Primary Database (`new-database`)**: All live task submissions, user management, authentication, custom queues, custom QTC, and sync lock/telemetry.
+- **Archive 2025 Database (`archive-2025`)**: Read-optimized historical storage for 2025 tasks.
+- **Archive 2026 Database (`archive-2026`)**: Read-optimized historical storage for 2026 tasks.
+- **Security**: PBKDF2-SHA256 password hashing (100k+ iterations), HMAC-SHA256 cryptographically signed session tokens (8-hour expiration), dual cookie & Bearer token auth, rate limiting, and masked sensitive PII.
+
+## Environment Variables & Cloudflare Secrets
+
+Set the following secrets in Cloudflare Workers using `wrangler secret put <KEY>`:
+
+| Secret Key | Description |
+|---|---|
+| `TURSO_ACTIVE_URL` | Turso database URL for `new-database` |
+| `TURSO_ACTIVE_TOKEN` | Turso authentication token for `new-database` |
+| `TURSO_ARCHIVE_2025_URL` | Turso database URL for `archive-2025` |
+| `TURSO_ARCHIVE_2025_TOKEN` | Turso authentication token for `archive-2025` |
+| `TURSO_ARCHIVE_2026_URL` | Turso database URL for `archive-2026` |
+| `TURSO_ARCHIVE_2026_TOKEN` | Turso authentication token for `archive-2026` |
+| `SESSION_SECRET` | 32+ character random secret for signing session tokens |
+| `ADMIN_SETUP_TOKEN` | Optional one-time token for root admin creation/reset |
+| `MAILER_WEBHOOK_URL` | Webhook URL for Google Apps Script OTP mailer |
+
+## Local Development & Testing
+
 ```bash
 cd backend
-npx wrangler dev
-npx wrangler secret put TURSO_URL
-npx wrangler secret put TURSO_TOKEN
-npx wrangler secret put SESSION_SECRET
+npm install
+npm test
 ```
-Never paste credentials into this repo, PR comments or public logs.
 
-## Available API routes (prototype)
-- `GET /api/health`
-- `POST /api/auth/login` body: `{"username":"...","password":"..."}`
-- `POST /api/auth/logout`
-- `GET /api/me`
-- `GET /api/analytics/summary`
+## Initial Database Provisioning
 
-**Security warning:** JWT-like signed cookies are stateless and currently do not provide immediate session revocation. Complete account revocation/session-store support, request throttling, login audit events and CSRF design before production.
+To initialize schemas in all three databases:
+```bash
+node scripts/init_turso_databases.mjs
+```
+
+To securely create the initial root Super Admin account:
+```bash
+node scripts/setup_admin.mjs
+```

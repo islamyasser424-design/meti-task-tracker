@@ -2,14 +2,13 @@ name = "meeg-secure-api"
 main = "src/index.js"
 compatibility_date = "2026-10-22"
 
-# Configure routes/custom domain after deploying. Do not store secrets here.
+# Application Environment Variables
+# Note: Sensitive credentials (TURSO_ACTIVE_URL, TURSO_ACTIVE_TOKEN, etc.)
+# are managed via Cloudflare Secrets (`wrangler secret put`) and must NEVER be stored here.
 [vars]
 ALLOWED_ORIGIN = "https://islamyasser424-design.github.io"
+ENABLE_SCHEDULED_SYNC = "false"
 
-[[d1_databases]]
-binding = "DB"
-database_name = "meti-db"
-database_id = "10d9d4b7-1e7f-4f49-97fe-80a2a67caa6a"
-
-[triggers]
-crons = ["*/5 * * * *"]
+# Scheduled triggers (Disabled by default to prevent unexpected historical re-ingestion)
+# [triggers]
+# crons = ["*/15 * * * *"]

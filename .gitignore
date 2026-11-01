@@ -34,3 +34,7 @@ node_modules/
 
 # Runtime Application Configuration (Untracked)
 config.js
+
+# Local AI Agent Directories
+.agent/
+.agents/

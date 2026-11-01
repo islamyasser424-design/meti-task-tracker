@@ -16,6 +16,8 @@
  * - Same-site reverse proxy for frontend assets (dashboard.html, analytics.html, etc.)
  */
 
+import { dbQuery, dbBatch, checkDatabasesHealth } from "./db.js";
+
 const te = new TextEncoder();
 const td = new TextDecoder();
 
@@ -139,86 +141,10 @@ function etagMatches(clientHeader, serverEtag) {
   return cleanClient === cleanServer;
 }
 
-// DATABASE CONNECTOR (Turso / LibSQL Parameterized Pipeline)
+// DATABASE CONNECTOR (Delegates to centralized multi-database Turso service)
 // ============================================================
-async function db(env, sql, params = []) {
-  // 1. Cloudflare D1 Native Edge Database (100% Free, High Limits, Sub-ms Speed)
-  if (env.DB) {
-    try {
-      const stmt = params.length > 0 ? env.DB.prepare(sql).bind(...params) : env.DB.prepare(sql);
-      const isSelect = /^\s*(SELECT|WITH|PRAGMA|EXPLAIN)\b/i.test(sql);
-      if (isSelect) {
-        const { results } = await stmt.all();
-        return results || [];
-      } else {
-        const info = await stmt.run();
-        return info;
-      }
-    } catch (d1Err) {
-      console.error("[D1 Query Error]:", d1Err.message || d1Err, "SQL:", sql);
-      const errMsg = String(d1Err.message || d1Err).toLowerCase();
-      if (errMsg.includes("quota") || errMsg.includes("blocked") || errMsg.includes("forbidden") || errMsg.includes("limit")) {
-        const err = new Error("Database query quota exceeded: " + d1Err.message);
-        err.code = "QUOTA_EXCEEDED";
-        throw err;
-      }
-      throw d1Err;
-    }
-  }
-
-  // 2. Fallback to Turso / LibSQL pipeline
-  const url = env.TURSO_URL;
-  const token = env.TURSO_TOKEN;
-  if (!url || !token) throw new Error("Database configuration missing (D1 or TURSO)");
-
-  const endpoint = url.replace(/\/v2\/pipeline\/?$/, "").replace(/\/$/, "") + "/v2/pipeline";
-  const args = params.map(v => {
-    if (v === null || v === undefined) return { type: "null" };
-    if (typeof v === "number") {
-      return Number.isInteger(v) ? { type: "integer", value: String(v) } : { type: "float", value: v };
-    }
-    return { type: "text", value: String(v) };
-  });
-
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": "Bearer " + token
-    },
-    body: JSON.stringify({
-      requests: [{ type: "execute", stmt: { sql, args } }]
-    })
-  });
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(`Database service HTTP ${res.status}: ${errText}`);
-  }
-
-  const data = await res.json();
-  const firstResult = data.results?.[0];
-  if (!firstResult) throw new Error("Database returned empty result");
-  if (firstResult.type === "error") {
-    const msg = firstResult.error?.message || "unknown";
-    const lower = msg.toLowerCase();
-    if (lower.includes("quota") || lower.includes("blocked") || lower.includes("forbidden") || lower.includes("limit")) {
-      const err = new Error("Database query error: " + msg);
-      err.code = "QUOTA_EXCEEDED";
-      throw err;
-    }
-    throw new Error(`Database query error: ${msg}`);
-  }
-
-  const resultObj = firstResult.response?.result;
-  const cols = (resultObj?.cols || []).map(c => c.name);
-  return (resultObj?.rows || []).map(row => {
-    const obj = {};
-    for (let i = 0; i < cols.length; i++) {
-      obj[cols[i]] = row[i]?.value !== undefined ? row[i].value : null;
-    }
-    return obj;
-  });
+async function db(env, sql, params = [], target = "active") {
+  return await dbQuery(env, sql, params, target);
 }
 
 // ============================================================
@@ -557,12 +483,21 @@ async function syncGoogleSheetsToD1(env, options = {}) {
       if (rows && rows.length > 0) s1Checkpoint = rows[0];
     } catch {}
 
-    let s1LastSyncedRow = s1Checkpoint ? parseInt(s1Checkpoint.last_synced_row || 0, 10) : 62327;
-
     try {
       // Step A: Pre-Flight Count Query (Zero DB read/write cost on task_submissions!)
       const s1CountObj = await fetchGVizQuery(sheet1Id, "select count(A)", "cbCount1", sheet1Gid);
       const s1TotalRows = parseInt(s1CountObj.table.rows[0]?.c[0]?.v || 0, 10);
+
+      // DATA INTEGRITY GUARD: If no prior checkpoint exists (fresh database),
+      // initialize last_synced_row to s1TotalRows so historical rows are NEVER backfilled.
+      let s1LastSyncedRow = s1Checkpoint ? parseInt(s1Checkpoint.last_synced_row || 0, 10) : s1TotalRows;
+
+      if (!s1Checkpoint) {
+        await db(env, `INSERT OR REPLACE INTO sync_checkpoints 
+          (source_id, spreadsheet_id, gid, last_synced_row, total_source_rows, status, last_success_at) 
+          VALUES (?, ?, ?, ?, ?, 'initialized', datetime('now'))`, 
+          [sheet1SourceId, sheet1Id, sheet1Gid, s1TotalRows, s1TotalRows]).catch(() => {});
+      }
 
       if (s1TotalRows <= s1LastSyncedRow) {
         // Zero new rows! 
@@ -672,11 +607,20 @@ async function syncGoogleSheetsToD1(env, options = {}) {
       if (rows && rows.length > 0) s2Checkpoint = rows[0];
     } catch {}
 
-    let s2LastSyncedRow = s2Checkpoint ? parseInt(s2Checkpoint.last_synced_row || 0, 10) : 588;
-
     try {
       const s2CountObj = await fetchGVizQuery(sheet2Id, "select count(A)", "cbCount2", sheet2Gid);
       const s2TotalRows = parseInt(s2CountObj.table.rows[0]?.c[0]?.v || 0, 10);
+
+      // DATA INTEGRITY GUARD: If no prior checkpoint exists (fresh database),
+      // initialize last_synced_row to s2TotalRows so historical rows are NEVER backfilled.
+      let s2LastSyncedRow = s2Checkpoint ? parseInt(s2Checkpoint.last_synced_row || 0, 10) : s2TotalRows;
+
+      if (!s2Checkpoint) {
+        await db(env, `INSERT OR REPLACE INTO sync_checkpoints 
+          (source_id, spreadsheet_id, gid, last_synced_row, total_source_rows, status, last_success_at) 
+          VALUES (?, ?, ?, ?, ?, 'initialized', datetime('now'))`, 
+          [sheet2SourceId, sheet2Id, sheet2Gid, s2TotalRows, s2TotalRows]).catch(() => {});
+      }
 
       if (s2TotalRows <= s2LastSyncedRow) {
         await db(env, `UPDATE sync_checkpoints 
@@ -842,10 +786,66 @@ export default {
         });
       }
       // ------------------------------------------------------------
-      // 1. HEALTH CHECK
+      // 1. HEALTH CHECK & DATABASE CONNECTIVITY
       // ------------------------------------------------------------
       if (pathname === "/api/health" && request.method === "GET") {
-        return json({ ok: true, timestamp: new Date().toISOString(), service: "meeg-secure-backend" }, 200, corsHeaders);
+        const checkDb = url.searchParams.get("check_db") === "1";
+        let dbStatus = null;
+        if (checkDb) {
+          dbStatus = await checkDatabasesHealth(env);
+        }
+        return json({
+          ok: true,
+          timestamp: new Date().toISOString(),
+          service: "meeg-secure-backend",
+          database_provider: "turso",
+          databases: dbStatus
+        }, 200, corsHeaders);
+      }
+
+      // ------------------------------------------------------------
+      // 1.1 INITIAL SUPER ADMIN SETUP (Locked once any user exists)
+      // ------------------------------------------------------------
+      if (pathname === "/api/setup/admin" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const username = String(body.username || "admin").trim().toLowerCase();
+        const password = String(body.password || "");
+        const fullName = String(body.full_name || "Super Administrator").trim();
+        const email = String(body.email || "admin@meti.internal").trim().toLowerCase();
+
+        // Check if users already exist in active database
+        const existingUsers = await db(env, "SELECT COUNT(*) AS count FROM dashboard_users");
+        const count = parseInt(existingUsers[0]?.count || 0, 10);
+
+        if (count > 0) {
+          const setupToken = request.headers.get("X-Setup-Token");
+          if (!env.ADMIN_SETUP_TOKEN || setupToken !== env.ADMIN_SETUP_TOKEN) {
+            return json({
+              error: "forbidden",
+              message: "Initial admin setup already completed and permanently locked."
+            }, 403, corsHeaders);
+          }
+        }
+
+        if (!password || password.length < 8) {
+          return json({
+            error: "invalid_password",
+            message: "Password must be at least 8 characters long."
+          }, 400, corsHeaders);
+        }
+
+        const passwordHash = await hashPassword(password);
+        await db(env, `
+          INSERT INTO dashboard_users (username, password, full_name, role, status, email, created_at)
+          VALUES (?, ?, ?, 'super admin', 'active', ?, datetime('now'))
+          ON CONFLICT(username) DO UPDATE SET password = excluded.password, role = 'super admin', status = 'active'
+        `, [username, passwordHash, fullName, email]);
+
+        return json({
+          ok: true,
+          message: `Super Admin account '${username}' successfully provisioned.`,
+          role: "super admin"
+        }, 201, corsHeaders);
       }
 
       // ------------------------------------------------------------
@@ -1331,9 +1331,9 @@ export default {
         const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10));
         const limit = Math.min(1000, Math.max(1, parseInt(url.searchParams.get("limit") || "100", 10)));
         const offset = (page - 1) * limit;
-        const totalRows = await db(env, "SELECT count(*) AS total FROM archive_2026");
+        const totalRows = await db(env, "SELECT count(*) AS total FROM archive_2026", [], "archive_2026");
         const total = totalRows[0]?.total || 0;
-        const rows = await db(env, "SELECT * FROM archive_2026 ORDER BY id DESC LIMIT ? OFFSET ?", [limit, offset]);
+        const rows = await db(env, "SELECT * FROM archive_2026 ORDER BY id DESC LIMIT ? OFFSET ?", [limit, offset], "archive_2026");
         return json({ ok: true, archive: "2026", total: Number(total), page, limit, rows }, 200, corsHeaders);
       }
 
@@ -1342,9 +1342,9 @@ export default {
         const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10));
         const limit = Math.min(1000, Math.max(1, parseInt(url.searchParams.get("limit") || "100", 10)));
         const offset = (page - 1) * limit;
-        const totalRows = await db(env, "SELECT count(*) AS total FROM archive_2025");
+        const totalRows = await db(env, "SELECT count(*) AS total FROM archive_2025", [], "archive_2025");
         const total = totalRows[0]?.total || 0;
-        const rows = await db(env, "SELECT * FROM archive_2025 ORDER BY id DESC LIMIT ? OFFSET ?", [limit, offset]);
+        const rows = await db(env, "SELECT * FROM archive_2025 ORDER BY id DESC LIMIT ? OFFSET ?", [limit, offset], "archive_2025");
         return json({ ok: true, archive: "2025", total: Number(total), page, limit, rows }, 200, corsHeaders);
       }
 
@@ -1718,7 +1718,8 @@ export default {
           taskParams = [...params, limit + 1, offset];
         }
 
-        const rawRows = await db(env, tasksQuery, taskParams);
+        const queryTarget = isArch2025Only ? "archive_2025" : (isArch2026Only ? "archive_2026" : "active");
+        const rawRows = await db(env, tasksQuery, taskParams, queryTarget);
         const hasMore = rawRows.length > limit;
         const pageRows = hasMore ? rawRows.slice(0, limit) : rawRows;
 
@@ -1729,18 +1730,18 @@ export default {
           total = pageRows.length;
         } else if (!whereClauses.length) {
           // Unfiltered total: Query actual COUNT(*) from database
-          const countQuery = await db(env, "SELECT COUNT(*) AS total FROM task_submissions");
+          const countQuery = await db(env, "SELECT COUNT(*) AS total FROM task_submissions", [], "active");
           total = parseInt(countQuery[0]?.total || 0, 10);
         } else if (isArch2025Only) {
-          const countQuery = await db(env, "SELECT COUNT(*) AS total FROM archive_2025");
+          const countQuery = await db(env, "SELECT COUNT(*) AS total FROM archive_2025", [], "archive_2025");
           total = parseInt(countQuery[0]?.total || 0, 10);
         } else if (isArch2026Only) {
-          const countQuery = await db(env, "SELECT COUNT(*) AS total FROM archive_2026");
+          const countQuery = await db(env, "SELECT COUNT(*) AS total FROM archive_2026", [], "archive_2026");
           total = parseInt(countQuery[0]?.total || 0, 10);
         } else {
           // Filtered count with deeper pagination: query exact COUNT(*) with parameters
           const whereSql = "WHERE " + whereClauses.join(" AND ");
-          const countQuery = await db(env, `SELECT COUNT(*) AS total FROM task_submissions ${whereSql}`, params);
+          const countQuery = await db(env, `SELECT COUNT(*) AS total FROM task_submissions ${whereSql}`, params, "active");
           total = parseInt(countQuery[0]?.total || 0, 10);
         }
 
@@ -1904,6 +1905,10 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
+    if (env.ENABLE_SCHEDULED_SYNC !== "true") {
+      console.log("[CRON] Scheduled background sync is disabled by configuration (ENABLE_SCHEDULED_SYNC != 'true').");
+      return;
+    }
     const isMidnight = String(event.cron || "").startsWith("0 0") || String(event.cron || "") === "0 0 * * *";
     console.log("[CRON] Running automatic Google Sheets delta sync (includeArchives=" + isMidnight + "):", event.cron);
     try {

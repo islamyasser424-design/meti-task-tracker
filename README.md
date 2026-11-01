@@ -180,13 +180,19 @@ CREATE TABLE IF NOT EXISTS authorized_users (
 4. The application is live globally within seconds at:
    `https://<your-username>.github.io/meti-task-tracker/`
 
-### Configuring Automated Synchronization
-To configure or rotate the database credentials for the automated 15-minute sync workflow:
+### Configuring Turso Database & Synchronization
+To configure or rotate the database credentials for GitHub Actions and Cloudflare Workers:
 1. In your GitHub repository, navigate to **Settings** > **Secrets and variables** > **Actions**.
 2. Add or update the following Repository Secrets:
-   - `TURSO_URL`: `https://meti-tasks-islamyasser424-design.aws-eu-west-1.turso.io/v2/pipeline`
-   - `TURSO_TOKEN`: `eyJhbGciOiJFZ...` (Your Turso authentication JWT)
-3. Navigate to **Actions** > **Sync Google Sheets to Turso Database** and click **Run workflow** to test immediately.
+   - `TURSO_ACTIVE_URL`: `https://<your-active-db-name>-<org>.turso.io`
+   - `TURSO_ACTIVE_TOKEN`: `<your-active-turso-jwt-token>`
+   - `TURSO_ARCHIVE_2025_URL`: `https://<your-archive-2025-db-name>-<org>.turso.io`
+   - `TURSO_ARCHIVE_2025_TOKEN`: `<your-archive-2025-turso-jwt-token>`
+   - `TURSO_ARCHIVE_2026_URL`: `https://<your-archive-2026-db-name>-<org>.turso.io`
+   - `TURSO_ARCHIVE_2026_TOKEN`: `<your-archive-2026-turso-jwt-token>`
+   - `SESSION_SECRET`: `<your-secure-32-character-session-secret>`
+   - `SYNC_TOKEN`: `<your-sync-authentication-token>`
+3. Navigate to **Actions** > **Sync Google Sheets to Turso Database** and click **Run workflow** to test when needed.
 
 ---
 
