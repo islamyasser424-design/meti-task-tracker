@@ -2,9 +2,54 @@
 -- METI Task Tracker — Primary Active Database Schema
 -- Database: new-database (Turso / LibSQL)
 -- Target Volume: ~70,000 rows/month (840,000 rows/year)
+-- Preserves the exact 17 business fields specified by stakeholders
 -- ============================================================
 
--- 1. Users & Authentication (Role-Based Access Control)
+-- 1. Primary Task Submissions Table
+CREATE TABLE IF NOT EXISTS task_submissions (
+  -- 16. "Id" (Database Primary Key)
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+  -- Required 17 Business Fields
+  timestamp TEXT,                   -- 1. "Timestamp"
+  shift TEXT,                       -- 2. "Shift"
+  unit TEXT,                        -- 3. "Unit"
+  qtc_name TEXT,                    -- 4. "QTC  Name" (two spaces in business spec)
+  yubikey_email TEXT,               -- 5. "Yubikey Email"
+  labeler_name TEXT,                -- 6. "Labeler Name"
+  national_id TEXT,                 -- 7. "National Id"
+  pc_no TEXT,                       -- 8. "Pc No"
+  modality TEXT,                    -- 9. "Modality"
+  queue_name TEXT,                  -- 10. "Queue Name"
+  task_link TEXT,                   -- 11. "Task Link"
+  task_id TEXT,                     -- 12. "Task ID" (external task identifier)
+  object_count INTEGER DEFAULT 0,   -- 13. "Object Count"
+  pass TEXT,                        -- 14. "Pass" (FP or QA)
+  stage TEXT,                       -- 15. "Stage"
+  created_at TEXT DEFAULT (datetime('now')), -- 17. "Created At"
+
+  -- Technical metadata for operations & deduplication
+  updated_at TEXT DEFAULT (datetime('now')),
+  source TEXT DEFAULT 'Live',
+  submission_key TEXT UNIQUE
+);
+
+-- View aliasing task_submissions to tasks for universal SQL compatibility
+CREATE VIEW IF NOT EXISTS tasks AS SELECT * FROM task_submissions;
+
+-- Compound and covering indexes designed for sub-millisecond lookups at 800k+ rows
+CREATE INDEX IF NOT EXISTS idx_tasks_timestamp ON task_submissions(timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_tasks_task_id ON task_submissions(task_id);
+CREATE INDEX IF NOT EXISTS idx_tasks_labeler_ts ON task_submissions(labeler_name, timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_tasks_queue_ts ON task_submissions(queue_name, timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_tasks_shift_ts ON task_submissions(shift, timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_tasks_qtc_ts ON task_submissions(qtc_name, timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_tasks_updated ON task_submissions(updated_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_tasks_source ON task_submissions(source);
+CREATE INDEX IF NOT EXISTS idx_tasks_pass ON task_submissions(pass);
+CREATE INDEX IF NOT EXISTS idx_tasks_modality ON task_submissions(modality);
+
+-- 2. Users & Authentication (Role-Based Access Control)
 CREATE TABLE IF NOT EXISTS dashboard_users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT UNIQUE NOT NULL,
@@ -23,43 +68,6 @@ CREATE TABLE IF NOT EXISTS dashboard_users (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON dashboard_users(username);
 CREATE INDEX IF NOT EXISTS idx_users_status ON dashboard_users(status);
-
--- 2. Primary Task Submissions
-CREATE TABLE IF NOT EXISTS task_submissions (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  timestamp TEXT,
-  shift TEXT,
-  unit TEXT,
-  pc_no TEXT,
-  labeler_name TEXT,
-  national_id TEXT,
-  qtc_shift TEXT,
-  yubikey_email TEXT,
-  qtc_name TEXT,
-  task_link TEXT,
-  task_id TEXT,
-  pass TEXT,
-  modality TEXT,
-  queue_name TEXT,
-  object_count INTEGER DEFAULT 0,
-  stage TEXT,
-  created_at TEXT DEFAULT (datetime('now')),
-  updated_at TEXT DEFAULT (datetime('now')),
-  source TEXT DEFAULT 'Live',
-  submission_key TEXT UNIQUE
-);
-
--- Compound and covering indexes designed for sub-millisecond lookups at 800k+ rows
-CREATE INDEX IF NOT EXISTS idx_tasks_timestamp ON task_submissions(timestamp DESC);
-CREATE INDEX IF NOT EXISTS idx_tasks_task_id ON task_submissions(task_id);
-CREATE INDEX IF NOT EXISTS idx_tasks_labeler_ts ON task_submissions(labeler_name, timestamp DESC);
-CREATE INDEX IF NOT EXISTS idx_tasks_queue_ts ON task_submissions(queue_name, timestamp DESC);
-CREATE INDEX IF NOT EXISTS idx_tasks_shift_ts ON task_submissions(shift, timestamp DESC);
-CREATE INDEX IF NOT EXISTS idx_tasks_qtc_ts ON task_submissions(qtc_name, timestamp DESC);
-CREATE INDEX IF NOT EXISTS idx_tasks_updated ON task_submissions(updated_at DESC, id DESC);
-CREATE INDEX IF NOT EXISTS idx_tasks_source ON task_submissions(source);
-CREATE INDEX IF NOT EXISTS idx_tasks_pass ON task_submissions(pass);
-CREATE INDEX IF NOT EXISTS idx_tasks_modality ON task_submissions(modality);
 
 -- 3. Operational Custom Queues
 CREATE TABLE IF NOT EXISTS custom_queues (

@@ -17,6 +17,7 @@
  */
 
 import { dbQuery, dbBatch, checkDatabasesHealth } from "./db.js";
+import { formatArchive2025Row, formatTaskRow } from "./column_mapping.js";
 
 const te = new TextEncoder();
 const td = new TextDecoder();
@@ -550,10 +551,10 @@ async function syncGoogleSheetsToD1(env, options = {}) {
 
             // Insert new form response idempotently using persistent submissionKey
             await db(env, `INSERT OR IGNORE INTO task_submissions 
-              (timestamp, shift, unit, pc_no, labeler_name, national_id, qtc_shift, yubikey_email, qtc_name, stage, task_link, task_id, pass, modality, queue_name, object_count, created_at, updated_at, source, submission_key) 
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Live', ?)`,
+              (timestamp, shift, unit, pc_no, labeler_name, national_id, yubikey_email, qtc_name, stage, task_link, task_id, pass, modality, queue_name, object_count, created_at, updated_at, source, submission_key) 
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Live', ?)`,
               [
-                ts, shift, unit, pc_no, lab_name, nat_id, shift, yk_email, qtc_name,
+                ts, shift, unit, pc_no, lab_name, nat_id, yk_email, qtc_name,
                 stage, link, tid, pas, mod, queue, obj_cnt, created, nowIso, submissionKey
               ]
             );
@@ -668,10 +669,10 @@ async function syncGoogleSheetsToD1(env, options = {}) {
             if (queue) newQueues.add(queue);
 
             await db(env, `INSERT OR IGNORE INTO task_submissions 
-              (timestamp, shift, unit, pc_no, labeler_name, national_id, qtc_shift, yubikey_email, qtc_name, stage, task_link, task_id, pass, modality, queue_name, object_count, created_at, updated_at, source, submission_key) 
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Live', ?)`,
+              (timestamp, shift, unit, pc_no, labeler_name, national_id, yubikey_email, qtc_name, stage, task_link, task_id, pass, modality, queue_name, object_count, created_at, updated_at, source, submission_key) 
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Live', ?)`,
               [
-                ts, shift, unit, pc_no, lab_name, nat_id, shift, yk_email, qtc_name,
+                ts, shift, unit, pc_no, lab_name, nat_id, yk_email, qtc_name,
                 stage, link, tid, pas, mod, queue, obj_cnt, ts, nowIso, submissionKey
               ]
             );
@@ -1116,11 +1117,11 @@ export default {
           const insertRes = await db(
             env,
             `INSERT INTO task_submissions 
-             (timestamp, shift, unit, pc_no, labeler_name, national_id, qtc_shift, yubikey_email, qtc_name, stage, task_link, task_id, pass, modality, queue_name, object_count, created_at, updated_at, source) 
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Live')`,
+             (timestamp, shift, unit, pc_no, labeler_name, national_id, yubikey_email, qtc_name, stage, task_link, task_id, pass, modality, queue_name, object_count, created_at, updated_at, source) 
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Live')`,
             [
               timestamp, shift, unit, pc_no, labeler_name, national_id,
-              qtc_shift, yubikey_email, qtc_name, stage, task_link, task_id,
+              yubikey_email, qtc_name, stage, task_link, task_id,
               pass, modality, queue_name, object_count, timestamp, nowIso
             ]
           );
@@ -1268,14 +1269,14 @@ export default {
 
         const rawRows = await db(
           env,
-          `SELECT id, timestamp, shift, unit, pc_no, labeler_name, national_id, qtc_shift, yubikey_email, qtc_name, stage, task_link, pass, modality, queue_name, object_count, created_at, COALESCE(source, 'Live') AS source 
+          `SELECT id, timestamp, shift, unit, pc_no, labeler_name, national_id, yubikey_email, qtc_name, stage, task_link, task_id, pass, modality, queue_name, object_count, created_at, COALESCE(source, 'Live') AS source 
            FROM task_submissions 
            ${sourceClause} 
            ORDER BY id DESC 
            LIMIT ?`,
           [...params, limit]
         );
-        const rows = rawRows.map(r => ({
+        const rows = rawRows.map(r => formatTaskRow({
           ...r,
           national_id: maskNationalId(r.national_id, role),
           yubikey_email: maskYubikeyEmail(r.yubikey_email, role)
@@ -1334,7 +1335,8 @@ export default {
         const offset = (page - 1) * limit;
         const totalRows = await db(env, "SELECT count(*) AS total FROM archive_2026", [], "archive_2026");
         const total = totalRows[0]?.total || 0;
-        const rows = await db(env, "SELECT * FROM archive_2026 ORDER BY id DESC LIMIT ? OFFSET ?", [limit, offset], "archive_2026");
+        const rawRows = await db(env, "SELECT * FROM archive_2026 ORDER BY id DESC LIMIT ? OFFSET ?", [limit, offset], "archive_2026");
+        const rows = rawRows.map(formatTaskRow);
         return json({ ok: true, archive: "2026", total: Number(total), page, limit, rows }, 200, corsHeaders);
       }
 
@@ -1345,7 +1347,8 @@ export default {
         const offset = (page - 1) * limit;
         const totalRows = await db(env, "SELECT count(*) AS total FROM archive_2025", [], "archive_2025");
         const total = totalRows[0]?.total || 0;
-        const rows = await db(env, "SELECT * FROM archive_2025 ORDER BY id DESC LIMIT ? OFFSET ?", [limit, offset], "archive_2025");
+        const rawRows = await db(env, "SELECT * FROM archive_2025 ORDER BY id DESC LIMIT ? OFFSET ?", [limit, offset], "archive_2025");
+        const rows = rawRows.map(formatArchive2025Row);
         return json({ ok: true, archive: "2025", total: Number(total), page, limit, rows }, 200, corsHeaders);
       }
 
@@ -1574,7 +1577,7 @@ export default {
         }
 
         const whereSql = whereClauses.length ? "WHERE " + whereClauses.join(" AND ") : "";
-        const deltaSql = `SELECT id, timestamp, shift, unit, pc_no, labeler_name, national_id, qtc_shift, yubikey_email, qtc_name, stage, task_link, task_id, pass, modality, queue_name, object_count, created_at, COALESCE(updated_at, created_at, timestamp) AS updated_at, COALESCE(source, 'Live') AS source 
+        const deltaSql = `SELECT id, timestamp, shift, unit, pc_no, labeler_name, national_id, yubikey_email, qtc_name, stage, task_link, task_id, pass, modality, queue_name, object_count, created_at, COALESCE(updated_at, created_at, timestamp) AS updated_at, COALESCE(source, 'Live') AS source 
                           FROM task_submissions 
                           ${whereSql} 
                           ORDER BY COALESCE(updated_at, created_at, timestamp) ASC, id ASC 
@@ -1600,7 +1603,7 @@ export default {
           }
         }
 
-        const changes = pageRows.map(t => ({
+        const changes = pageRows.map(t => formatTaskRow({
           ...t,
           national_id: maskNationalId(t.national_id, role),
           yubikey_email: maskYubikeyEmail(t.yubikey_email, role)
@@ -1709,13 +1712,13 @@ export default {
         let taskParams = [];
 
         if (isArch2025Only) {
-          tasksQuery = `SELECT id, timestamp, shift, unit, pc_no, labeler_name, national_id, qtc_shift, yubikey_email, qtc_name, stage, task_link, task_id, pass, modality, queue_name, object_count, created_at, 'Archive 2025' AS source FROM archive_2025 ORDER BY id DESC LIMIT ? OFFSET ?`;
+          tasksQuery = `SELECT id, labelers_data_range, shift, unit, qtc_name, yubikey_email_numbers_only, pc_no_original, task_tybe, skipped_data_range, submissions_data_range, modality, fp_qa, queue, number_of_objects, hc_data_range, actual_id, created_at, 'Archive 2025' AS source FROM archive_2025 ORDER BY id DESC LIMIT ? OFFSET ?`;
           taskParams = [limit + 1, offset];
         } else if (isArch2026Only) {
-          tasksQuery = `SELECT id, timestamp, shift, unit, pc_no, labeler_name, national_id, qtc_shift, yubikey_email, qtc_name, stage, task_link, task_id, pass, modality, queue_name, object_count, created_at, 'Archive 2026' AS source FROM archive_2026 ORDER BY id DESC LIMIT ? OFFSET ?`;
+          tasksQuery = `SELECT id, timestamp, shift, unit, pc_no, labeler_name, national_id, qtc_name, stage, task_link, task_id, pass, modality, queue_name, object_count, created_at, 'Archive 2026' AS source FROM archive_2026 ORDER BY id DESC LIMIT ? OFFSET ?`;
           taskParams = [limit + 1, offset];
         } else {
-          tasksQuery = `SELECT id, timestamp, shift, unit, pc_no, labeler_name, national_id, qtc_shift, yubikey_email, qtc_name, stage, task_link, task_id, pass, modality, queue_name, object_count, created_at, COALESCE(source, 'Live') AS source FROM task_submissions ${whereClauses.length ? "WHERE " + whereClauses.join(" AND ") : ""} ORDER BY id DESC LIMIT ? OFFSET ?`;
+          tasksQuery = `SELECT id, timestamp, shift, unit, pc_no, labeler_name, national_id, yubikey_email, qtc_name, stage, task_link, task_id, pass, modality, queue_name, object_count, created_at, COALESCE(source, 'Live') AS source FROM task_submissions ${whereClauses.length ? "WHERE " + whereClauses.join(" AND ") : ""} ORDER BY id DESC LIMIT ? OFFSET ?`;
           taskParams = [...params, limit + 1, offset];
         }
 
@@ -1746,11 +1749,14 @@ export default {
           total = parseInt(countQuery[0]?.total || 0, 10);
         }
 
-        const tasks = pageRows.map(t => ({
-          ...t,
-          national_id: maskNationalId(t.national_id, user.role),
-          yubikey_email: maskYubikeyEmail(t.yubikey_email, user.role)
-        }));
+        const tasks = pageRows.map(t => {
+          const formatted = isArch2025Only ? formatArchive2025Row(t) : formatTaskRow(t);
+          return {
+            ...formatted,
+            national_id: maskNationalId(formatted.national_id, user.role),
+            yubikey_email: maskYubikeyEmail(formatted.yubikey_email, user.role)
+          };
+        });
 
         let initialCursor = "";
         if (pageRows.length > 0) {

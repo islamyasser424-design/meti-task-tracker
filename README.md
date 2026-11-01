@@ -99,63 +99,47 @@ A Python data pipeline script designed for zero-maintenance synchronization:
 
 ## 🗄️ Database Schema & Data Integrity
 
-The backend runs on **Turso LibSQL** in the `aws-eu-west-1` (Ireland) region.
+The platform uses a dedicated 3-database architecture powered by **Turso LibSQL**:
+1. **`new-database`**: Primary active database receiving all live task submissions and managing operational tables. Contains 17 required business fields + operational tables.
+2. **`archive-2025`**: Historical archive for year 2025 containing exactly 15 business fields (starts with 0 records, read-only at runtime).
+3. **`archive-2026`**: Historical archive for year 2026 containing exactly 17 business fields (starts with 0 records, read-only at runtime).
+
+Complete schema files are located in `backend/schemas/`:
+- `backend/schemas/active_schema.sql`
+- `backend/schemas/archive_2025_schema.sql`
+- `backend/schemas/archive_2026_schema.sql`
+
+For the complete column mapping and indexing design, see [docs/TURSO_ARCHITECTURE.md](docs/TURSO_ARCHITECTURE.md).
 
 ```sql
--- Core Submissions Table
+-- Active Tasks Table (17 Business Fields + Operations)
 CREATE TABLE IF NOT EXISTS task_submissions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    timestamp TEXT NOT NULL,
-    shift TEXT,
-    unit TEXT,
-    pc_no TEXT,
-    labeler_name TEXT NOT NULL,
-    national_id TEXT,
-    qtc_shift TEXT,
-    yubikey_email TEXT NOT NULL,
-    qtc_name TEXT,
-    stage TEXT,
-    task_link TEXT,
-    task_id TEXT NOT NULL,
-    pass TEXT NOT NULL,
-    modality TEXT,
-    queue_name TEXT,
-    object_count INTEGER DEFAULT 0,
-    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT unique_task_submission UNIQUE(task_id, pass, yubikey_email)
-);
-
--- Fast Lookup Indexes
-CREATE INDEX IF NOT EXISTS idx_tasks_lookup ON task_submissions(task_id, yubikey_email);
-CREATE INDEX IF NOT EXISTS idx_tasks_created ON task_submissions(created_at);
-CREATE INDEX IF NOT EXISTS idx_tasks_queue ON task_submissions(queue_name);
-
--- Dynamic Taxonomy Tables
-CREATE TABLE IF NOT EXISTS custom_queues (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    queue_name TEXT UNIQUE NOT NULL,
-    description TEXT,
-    created_at TEXT DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS custom_qtc (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    qtc_name TEXT UNIQUE NOT NULL,
-    shift TEXT,
-    created_at TEXT DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS authorized_users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    email TEXT UNIQUE NOT NULL,
-    role TEXT DEFAULT 'supervisor',
-    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    id INTEGER PRIMARY KEY AUTOINCREMENT,      -- 16. Id
+    timestamp TEXT,                           -- 1. Timestamp
+    shift TEXT,                               -- 2. Shift
+    unit TEXT,                                -- 3. Unit
+    qtc_name TEXT,                            -- 4. QTC  Name
+    yubikey_email TEXT,                       -- 5. Yubikey Email
+    labeler_name TEXT,                        -- 6. Labeler Name
+    national_id TEXT,                         -- 7. National Id
+    pc_no TEXT,                               -- 8. Pc No
+    modality TEXT,                            -- 9. Modality
+    queue_name TEXT,                          -- 10. Queue Name
+    task_link TEXT,                           -- 11. Task Link
+    task_id TEXT,                             -- 12. Task ID
+    object_count INTEGER DEFAULT 0,           -- 13. Object Count
+    pass TEXT,                                -- 14. Pass
+    stage TEXT,                               -- 15. Stage
+    created_at TEXT DEFAULT (datetime('now')),-- 17. Created At
+    updated_at TEXT DEFAULT (datetime('now')),
+    source TEXT DEFAULT 'Live',
+    submission_key TEXT UNIQUE
 );
 ```
 
-### Quota & Capacity:
-- **Free Tier Allowance:** 25,000,000 row writes / month.
-- **Operational Fit:** Supports 10,000 to 20,000 tasks/day utilizing less than 2.5% of total monthly quota.
+### High-Volume Capacity & Quota:
+- **Design Target:** ~70,000 new rows / month (~840,000 rows / year).
+- **Turso Allowance:** Up to 25,000,000 row writes / month with sub-millisecond edge indexing across all critical querying dimensions.
 
 ---
 

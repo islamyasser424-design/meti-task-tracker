@@ -36,20 +36,97 @@ METI Task Tracker employs a distributed multi-database architecture backed by **
 
 ### Database 1: `archive-2025`
 - **Purpose**: Dedicated historical storage for tasks completed during calendar year 2025.
-- **Access Pattern**: Read-only historical analytics and audit reviews.
-- **Schema**: Defined in `backend/schemas/archive_schema.sql`. Contains table `tasks` with index on `task_id`, `timestamp DESC`, `labeler_name`, `queue_name`, and `shift`.
-- **Backward-Compatibility**: Includes view `archive_2025` aliasing table `tasks`.
+- **Access Pattern**: Read-only historical analytics and audit reviews at runtime. Starts with 0 records.
+- **Schema**: Defined in `backend/schemas/archive_2025_schema.sql`. Contains table `tasks` and backward-compatible view `archive_2025`.
+- **Business Columns (Exact 15 Fields)**:
+  1. `Labelers Data Range` (`labelers_data_range` TEXT)
+  2. `Shift` (`shift` TEXT)
+  3. `Unit` (`unit` TEXT)
+  4. `QTC  Name` (`qtc_name` TEXT)
+  5. `Yubikey Email (Numbers only)` (`yubikey_email_numbers_only` TEXT)
+  6. `PC No.(الاصل)` (`pc_no_original` TEXT)
+  7. `Task Tybe` (`task_tybe` TEXT - intentional historical spelling)
+  8. `Skipped Data Range` (`skipped_data_range` TEXT)
+  9. `Submissions Data Range` (`submissions_data_range` TEXT)
+  10. `Modality` (`modality` TEXT)
+  11. `FP & QA` (`fp_qa` TEXT)
+  12. `QUEUE` (`queue` TEXT)
+  13. `Number of Objects` (`number_of_objects` INTEGER)
+  14. `HC Data Range` (`hc_data_range` TEXT)
+  15. `Actual ID` (`actual_id` TEXT - distinct from Task ID)
+- **Technical Columns**: `id` (INTEGER PRIMARY KEY), `created_at` (TEXT), `source` (TEXT).
 
 ### Database 2: `archive-2026`
 - **Purpose**: Dedicated historical storage for tasks completed during calendar year 2026.
-- **Access Pattern**: Read-only historical analytics and annual reports.
-- **Schema**: Defined in `backend/schemas/archive_schema.sql`. Contains table `tasks` with index on `task_id`, `timestamp DESC`, `labeler_name`, `queue_name`, and `shift`.
-- **Backward-Compatibility**: Includes view `archive_2026` aliasing table `tasks`.
+- **Access Pattern**: Read-only historical analytics and annual reports at runtime. Starts with 0 records.
+- **Schema**: Defined in `backend/schemas/archive_2026_schema.sql`. Contains table `tasks` and backward-compatible view `archive_2026`.
+- **Business Columns (Exact 17 Fields)**:
+  1. `Timestamp` (`timestamp` TEXT)
+  2. `Shift` (`shift` TEXT)
+  3. `Unit` (`unit` TEXT)
+  4. `QTC  Name` (`qtc_name` TEXT)
+  5. `Yubikey Email` (`yubikey_email` TEXT)
+  6. `Labeler Name` (`labeler_name` TEXT)
+  7. `National Id` (`national_id` TEXT)
+  8. `Pc No` (`pc_no` TEXT)
+  9. `Modality` (`modality` TEXT)
+  10. `Queue Name` (`queue_name` TEXT)
+  11. `Task Link` (`task_link` TEXT)
+  12. `Task ID` (`task_id` TEXT)
+  13. `Object Count` (`object_count` INTEGER)
+  14. `Pass` (`pass` TEXT)
+  15. `Stage` (`stage` TEXT)
+  16. `Id` (`id` INTEGER PRIMARY KEY)
+  17. `Created At` (`created_at` TEXT)
+- **Technical Columns**: `source` (TEXT).
 
 ### Database 3: `new-database` (Primary Active)
 - **Purpose**: Active operational database. Receives all live task submissions from form and dashboard.
-- **Access Pattern**: High-frequency read/write (inserts, status updates, user management, authentication sessions).
-- **Schema**: Defined in `backend/schemas/active_schema.sql`.
+- **Access Pattern**: High-frequency read/write (inserts, status updates, user management, authentication sessions). Starts with 0 task records.
+- **Schema**: Defined in `backend/schemas/active_schema.sql`. Contains `task_submissions` (with view `tasks`) and operational tables.
+- **Business Columns (Exact 17 Fields)**: Same 17 fields as `archive-2026`.
+- **Operational Tables**:
+  - `dashboard_users`: User credentials (PBKDF2-SHA256 hashed), roles, status.
+  - `custom_queues`: Custom queue definitions, highlights, visibility.
+  - `custom_qtc`: Quality controller supervisor registry.
+  - `sync_lock`: Distributed concurrency lock for Google Sheets sync.
+  - `sync_checkpoints`: Checkpoints for incremental delta sync.
+  - `sync_meta`: Last sync timestamps and operational telemetry.
+  - `deleted_tasks`: Tombstone table for keyset deletion tracking.
+  - `activity_logs`: Audit trail for user and administrative actions.
+
+## 2.1 Authoritative Business Column Mapping Table
+
+| Original Business Name | Internal SQL Column | Database Target | Type | Semantic Role & Notes |
+|:---|:---|:---|:---|:---|
+| **Labelers Data Range** | `labelers_data_range` | `archive-2025` | TEXT | Labeler cohort / batch range (2025 only) |
+| **Shift** | `shift` | All 3 | TEXT | Working shift: Morning, Night, etc. |
+| **Unit** | `unit` | All 3 | TEXT | Floor / department / room unit |
+| **QTC  Name** | `qtc_name` | All 3 | TEXT | Quality Tracking Controller name |
+| **Yubikey Email (Numbers only)** | `yubikey_email_numbers_only` | `archive-2025` | TEXT | Numeric YubiKey identifier string |
+| **Yubikey Email** | `yubikey_email` | `archive-2026`, `new-database` | TEXT | Enterprise YubiKey email address |
+| **PC No.(الاصل)** | `pc_no_original` | `archive-2025` | TEXT | Original workstation terminal ID |
+| **Pc No** | `pc_no` | `archive-2026`, `new-database` | TEXT | Workstation terminal ID (e.g. PC-101) |
+| **Task Tybe** | `task_tybe` | `archive-2025` | TEXT | Intentional spelling from 2025 source |
+| **Stage** | `stage` | `archive-2026`, `new-database` | TEXT | Production lifecycle stage (Stage 1, etc.) |
+| **Skipped Data Range** | `skipped_data_range` | `archive-2025` | TEXT | Range of bypassed / skipped items |
+| **Submissions Data Range** | `submissions_data_range` | `archive-2025` | TEXT | Submission batch grouping range |
+| **Modality** | `modality` | All 3 | TEXT | Annotation modality (Lidar, 2D Box, Lane, etc.) |
+| **FP & QA** | `fp_qa` | `archive-2025` | TEXT | Quality verification state (2025 only) |
+| **Pass** | `pass` | `archive-2026`, `new-database` | TEXT | Task pass: FP (First Pass) or QA |
+| **QUEUE** | `queue` | `archive-2025` | TEXT | Target queue classification |
+| **Queue Name** | `queue_name` | `archive-2026`, `new-database` | TEXT | Target queue name |
+| **Number of Objects** | `number_of_objects` | `archive-2025` | INTEGER | Labeled object count (2025 only) |
+| **Object Count** | `object_count` | `archive-2026`, `new-database` | INTEGER | Labeled object count |
+| **HC Data Range** | `hc_data_range` | `archive-2025` | TEXT | Historical check / headcount range |
+| **Actual ID** | `actual_id` | `archive-2025` | TEXT | Actual source ID (distinct from Task ID) |
+| **Task ID** | `task_id` | `archive-2026`, `new-database` | TEXT | External unique task identifier string |
+| **Timestamp** | `timestamp` | `archive-2026`, `new-database` | TEXT | Task submission timestamp |
+| **Labeler Name** | `labeler_name` | `archive-2026`, `new-database` | TEXT | Full name of task submitter |
+| **National Id** | `national_id` | `archive-2026`, `new-database` | TEXT | Egyptian National ID (masked for non-supervisors) |
+| **Task Link** | `task_link` | `archive-2026`, `new-database` | TEXT | Annotation tool URL |
+| **Id** | `id` | All 3 | INTEGER PK | Auto-incrementing database primary key |
+| **Created At** | `created_at` | All 3 | TEXT | ISO-8601 record creation timestamp |
 
 ## 3. High-Volume Scaling & Index Design (70,000 Rows/Month)
 

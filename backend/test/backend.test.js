@@ -31,7 +31,7 @@ memoryDb.exec(`INSERT OR IGNORE INTO custom_queues (id, name, highlight, is_hidd
 memoryDb.exec(`INSERT OR IGNORE INTO custom_qtc (id, name, shift, role, created_at)
   VALUES (1, 'Test QTC', 'Morning', 'QTC', datetime('now'));`);
 memoryDb.exec(`INSERT OR IGNORE INTO archive_2026 (id, task_id, source) VALUES (1, 'arch_26_1', 'Archive 2026');`);
-memoryDb.exec(`INSERT OR IGNORE INTO archive_2025 (id, task_id, source) VALUES (1, 'arch_25_1', 'Archive 2025');`);
+memoryDb.exec(`INSERT OR IGNORE INTO archive_2025 (id, actual_id, source) VALUES (1, 'arch_25_1', 'Archive 2025');`);
 
 const mockD1 = {
   prepare: (sql) => ({

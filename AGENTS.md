@@ -33,8 +33,10 @@ This repository is maintained with strict architectural standards, security prin
 - `backend/`:
   - `src/index.js`: Main Cloudflare Worker entry point and API route dispatcher.
   - `src/db.js`: Centralized multi-database Turso connector and LibSQL client manager.
-  - `schemas/active_schema.sql`: Schema definition for `new-database`.
-  - `schemas/archive_schema.sql`: Schema definition for `archive-2025` and `archive-2026`.
+  - `src/column_mapping.js`: Authoritative bi-directional column mapping dictionary.
+  - `schemas/active_schema.sql`: Schema definition for `new-database` (17 business fields + operational tables).
+  - `schemas/archive_2025_schema.sql`: Authoritative schema for `archive-2025` (15 distinct business fields).
+  - `schemas/archive_2026_schema.sql`: Authoritative schema for `archive-2026` (17 business fields).
   - `scripts/init_turso_databases.mjs`: CLI tool to initialize schemas on all 3 databases.
   - `scripts/setup_admin.mjs`: CLI tool to safely create the root Super Admin account.
   - `test/`: Automated test suites (`backend.test.js`, `super_admin.test.js`).
