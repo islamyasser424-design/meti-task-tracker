@@ -1,7 +1,7 @@
 import json, urllib.request, urllib.error, re, urllib.parse, time, os
 
-TURSO_URL = os.environ.get('TURSO_URL', 'https://meti-tasks-islamyasser424-design.aws-eu-west-1.turso.io/v2/pipeline')
-TURSO_TOKEN = os.environ.get('TURSO_TOKEN', '')
+TURSO_URL = os.environ.get('TURSO_ACTIVE_URL') or os.environ.get('TURSO_URL', 'https://new-database-islamyasser424-design.aws-eu-west-1.turso.io/v2/pipeline')
+TURSO_TOKEN = os.environ.get('TURSO_ACTIVE_TOKEN') or os.environ.get('TURSO_TOKEN', '')
 API_SYNC_URL = os.environ.get('API_SYNC_URL', 'https://meeg-secure-api.islamyasser424.workers.dev/api/sync-sheets')
 SYNC_TOKEN = os.environ.get('SYNC_TOKEN', 'meeg_internal_sync_secure_token_2026')
 SYNC_TARGET = os.environ.get('SYNC_TARGET', 'd1').lower() # Default to Cloudflare D1 Native Edge Sync

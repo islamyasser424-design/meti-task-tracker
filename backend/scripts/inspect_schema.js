@@ -13,8 +13,20 @@ try {
   }
 } catch(e) {}
 
-const url = localEnv.TURSO_URL;
-const token = localEnv.TURSO_TOKEN;
+const target = process.argv[2] || "active";
+let url = localEnv.TURSO_ACTIVE_URL || localEnv.TURSO_URL;
+let token = localEnv.TURSO_ACTIVE_TOKEN || localEnv.TURSO_TOKEN;
+
+if (target === "shared") {
+  url = localEnv.TURSO_SHARED_URL || localEnv.TURSO_URL;
+  token = localEnv.TURSO_SHARED_TOKEN || localEnv.TURSO_TOKEN;
+} else if (target === "archive_2025") {
+  url = localEnv.TURSO_ARCHIVE_2025_URL;
+  token = localEnv.TURSO_ARCHIVE_2025_TOKEN;
+} else if (target === "archive_2026") {
+  url = localEnv.TURSO_ARCHIVE_2026_URL;
+  token = localEnv.TURSO_ARCHIVE_2026_TOKEN;
+}
 
 async function run() {
   const res = await fetch(url, {

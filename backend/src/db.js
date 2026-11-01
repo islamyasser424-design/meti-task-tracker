@@ -32,15 +32,20 @@ export function getDatabaseCredentials(env, target = "active") {
   if (!env) return null;
 
   switch (target) {
+    case "shared": {
+      const url = normalizeTursoUrl(env.TURSO_SHARED_URL || env.TURSO_URL);
+      const token = env.TURSO_SHARED_TOKEN || env.TURSO_TOKEN;
+      return url && token ? { url, token, target: "shared" } : null;
+    }
     case "archive_2025": {
       const url = normalizeTursoUrl(env.TURSO_ARCHIVE_2025_URL);
       const token = env.TURSO_ARCHIVE_2025_TOKEN;
-      return url && token ? { url, token, target } : null;
+      return url && token ? { url, token, target: "archive_2025" } : null;
     }
     case "archive_2026": {
       const url = normalizeTursoUrl(env.TURSO_ARCHIVE_2026_URL);
       const token = env.TURSO_ARCHIVE_2026_TOKEN;
-      return url && token ? { url, token, target } : null;
+      return url && token ? { url, token, target: "archive_2026" } : null;
     }
     case "active":
     default: {
@@ -192,16 +197,18 @@ export async function dbBatch(env, statements, target = "active") {
 }
 
 /**
- * Checks connectivity and returns health status for all three databases.
+ * Checks connectivity and returns health status for all four databases:
+ * shared (meti-tasks), active (new-database), archive_2025, archive_2026.
  */
 export async function checkDatabasesHealth(env) {
   const status = {
+    shared: { configured: false, healthy: false, error: null },
     active: { configured: false, healthy: false, error: null },
     archive_2025: { configured: false, healthy: false, error: null },
     archive_2026: { configured: false, healthy: false, error: null }
   };
 
-  const targets = ["active", "archive_2025", "archive_2026"];
+  const targets = ["shared", "active", "archive_2025", "archive_2026"];
 
   for (const t of targets) {
     const creds = getDatabaseCredentials(env, t);

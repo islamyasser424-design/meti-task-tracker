@@ -23,7 +23,16 @@ function loadEnv() {
 
 const envVars = loadEnv();
 
+if (!envVars.TURSO_SHARED_URL) {
+  envVars.TURSO_SHARED_URL = envVars.TURSO_URL;
+}
+if (!envVars.TURSO_SHARED_TOKEN) {
+  envVars.TURSO_SHARED_TOKEN = envVars.TURSO_TOKEN;
+}
+
 const requiredSecrets = [
+  "TURSO_SHARED_URL",
+  "TURSO_SHARED_TOKEN",
   "TURSO_ACTIVE_URL",
   "TURSO_ACTIVE_TOKEN",
   "TURSO_ARCHIVE_2025_URL",

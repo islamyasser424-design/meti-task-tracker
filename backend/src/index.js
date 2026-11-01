@@ -143,9 +143,33 @@ function etagMatches(clientHeader, serverEtag) {
 }
 
 // DATABASE CONNECTOR (Delegates to centralized multi-database Turso service)
+// Automatically routes shared queries (users, queues, QTC) to "shared" (meti-tasks)
+// and operational queries to "active" (new-database), archive queries to archives.
 // ============================================================
-async function db(env, sql, params = [], target = "active") {
-  return await dbQuery(env, sql, params, target);
+function resolveTargetForSql(sql, explicitTarget) {
+  if (explicitTarget && explicitTarget !== "active" && explicitTarget !== "auto") {
+    return explicitTarget;
+  }
+  const cleanSql = String(sql || "").toLowerCase();
+  if (
+    cleanSql.includes("dashboard_users") ||
+    cleanSql.includes("custom_queues") ||
+    cleanSql.includes("custom_qtc")
+  ) {
+    return "shared";
+  }
+  if (cleanSql.includes("archive_2025")) {
+    return "archive_2025";
+  }
+  if (cleanSql.includes("archive_2026")) {
+    return "archive_2026";
+  }
+  return explicitTarget || "active";
+}
+
+async function db(env, sql, params = [], target = null) {
+  const resolvedTarget = resolveTargetForSql(sql, target);
+  return await dbQuery(env, sql, params, resolvedTarget);
 }
 
 // ============================================================

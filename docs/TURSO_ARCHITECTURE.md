@@ -2,42 +2,64 @@
 
 ## 1. Architecture Overview
 
-METI Task Tracker employs a distributed multi-database architecture backed by **Turso (LibSQL)** and **Cloudflare Workers**. The database layer is segmented into three distinct databases to ensure isolation, optimal query performance, and predictable scaling under high task volume.
+METI Task Tracker employs a distributed multi-database architecture backed by **Turso (LibSQL)** and **Cloudflare Workers**. The database layer is segmented into **four distinct databases** to ensure security isolation, zero cross-contamination of historical archives, optimal query performance, and predictable scaling under high task volume (~70,000 new rows/month).
 
 ```
-+-------------------------------------------------------------+
-|               Cloudflare Workers API Gateway                |
-|                    (backend/src/index.js)                   |
-+------------------------------+------------------------------+
-                               |
-                   +-----------+-----------+
-                   |  Central DB Connector |
-                   |   (backend/src/db.js) |
-                   +-----+-----+-----+-----+
-                         |     |     |
-         +---------------+     |     +---------------+
-         |                     |                     |
-         v                     v                     v
-+------------------+  +------------------+  +------------------+
-|   new-database   |  |   archive-2025   |  |   archive-2026   |
-| (Primary Active) |  | (Historical 2025)|  | (Historical 2026)|
-+------------------+  +------------------+  +------------------+
-| - task_submissions| | - tasks          |  | - tasks          |
-| - dashboard_users|  | - archive_2025   |  | - archive_2026   |
-| - custom_queues  |  |   (view)         |  |   (view)         |
-| - custom_qtc     |  |                  |  |                  |
-| - sync_lock      |  |                  |  |                  |
-| - sync_checkpoint|  |                  |  |                  |
-| - activity_logs  |  |                  |  |                  |
-+------------------+  +------------------+  +------------------+
++---------------------------------------------------------------------------------+
+|                         Cloudflare Workers API Gateway                          |
+|                             (backend/src/index.js)                              |
++----------------------------------------+----------------------------------------+
+                                         |
+                            +------------+------------+
+                            |   Central DB Connector  |
+                            |    (backend/src/db.js)  |
+                            +-----+------+-----+------+
+                                  |      |     |      |
+           +----------------------+      |     |      +----------------------+
+           |                             |     |                             |
+           v                             v     v                             v
++--------------------+ +--------------------+ +--------------------+ +--------------------+
+|     meti-tasks     | |    new-database    | |    archive-2025    | |    archive-2026    |
+| (Authoritative Shared)| (Primary Active)  | |  (Historical 2025) | |  (Historical 2026) |
++--------------------+ +--------------------+ +--------------------+ +--------------------+
+| - dashboard_users  | | - task_submissions | | - tasks            | | - tasks            |
+|   (6 accounts)     | | - sync_lock        | |   (54,539 records) | |   (0 records)      |
+| - custom_queues    | | - sync_checkpoints | | - archive_2025     | | - archive_2026     |
+|   (27 queues)      | | - sync_meta        | |   (view)           | |   (view)           |
+| - custom_qtc       | | - deleted_tasks    | |                    | |                    |
+|   (117 records)    | | - activity_logs    | |                    | |                    |
++--------------------+ +--------------------+ +--------------------+ +--------------------+
 ```
 
 ## 2. Database Specifications
 
-### Database 1: `archive-2025`
-- **Purpose**: Dedicated historical storage for tasks completed during calendar year 2025.
-- **Access Pattern**: Read-only historical analytics and audit reviews at runtime. Starts with 0 records.
-- **Schema**: Defined in `backend/schemas/archive_2025_schema.sql`. Contains table `tasks` and backward-compatible view `archive_2025`.
+### Database 1: `meti-tasks` (Authoritative Shared Database)
+- **Role**: Primary authority for user accounts, session authentication, system configuration, and master entity registries.
+- **Status**: Existing production database — **PRESERVED & PROTECTED**. Never overwritten or deleted.
+- **Key Tables**:
+  - `dashboard_users`: 6 pre-configured administrator, supervisor, and operator accounts with PBKDF2-SHA256 password hashing.
+  - `custom_queues`: 27 verified queue definitions with color highlights and visibility flags (`is_hidden`).
+  - `custom_qtc`: 117 Quality Tracking Controller (QTC) supervisor records mapped across operational shifts.
+
+### Database 2: `new-database` (Primary Active Task Database)
+- **Role**: Active operational database. Receives all live task submissions from the employee form and web dashboard.
+- **Status**: Newly provisioned, libSQL-compatible operational database.
+- **Access Pattern**: High-frequency read/write (inserts, queries, delta sync).
+- **Business Columns (17 Authoritative Fields)**:
+  `timestamp`, `shift`, `unit`, `qtc_name`, `yubikey_email`, `labeler_name`, `national_id`, `pc_no`, `modality`, `queue_name`, `task_link`, `task_id`, `object_count`, `pass`, `stage`, `id`, `created_at`.
+- **Operational Metadata**: `updated_at`, `source` (default: `'Live'`), `submission_key`.
+- **Operational Tables**:
+  - `task_submissions` (with backward-compatibility view `tasks`)
+  - `sync_lock`: Concurrency control lock for synchronization.
+  - `sync_checkpoints`: Checkpoints tracking sync progress.
+  - `sync_meta`: Synchronization metadata and telemetry.
+  - `deleted_tasks`: Soft deletion and tombstone tracking.
+  - `activity_logs`: Administrative actions audit log.
+
+### Database 3: `archive-2025` (Historical 2025 Database)
+- **Role**: Dedicated historical repository containing all tasks from calendar year 2025.
+- **Status**: Complete bulk import verified with exactly **54,539 historical records**.
+- **Access Pattern**: Read-only queries via `/api/archive/2025` for historical comparison, annual analytics, and compliance audits.
 - **Business Columns (Exact 15 Fields)**:
   1. `Labelers Data Range` (`labelers_data_range` TEXT)
   2. `Shift` (`shift` TEXT)
@@ -53,82 +75,52 @@ METI Task Tracker employs a distributed multi-database architecture backed by **
   12. `QUEUE` (`queue` TEXT)
   13. `Number of Objects` (`number_of_objects` INTEGER)
   14. `HC Data Range` (`hc_data_range` TEXT)
-  15. `Actual ID` (`actual_id` TEXT - distinct from Task ID)
-- **Technical Columns**: `id` (INTEGER PRIMARY KEY), `created_at` (TEXT), `source` (TEXT).
+  15. `Actual ID` (`actual_id` TEXT - distinct from internal ID)
+- **Technical & Tracking Metadata**: `id` (INTEGER PK), `created_at` (TEXT), `source` (TEXT), `source_sheet` (TEXT), `source_row` (INTEGER), `import_batch` (TEXT).
 
-### Database 2: `archive-2026`
-- **Purpose**: Dedicated historical storage for tasks completed during calendar year 2026.
-- **Access Pattern**: Read-only historical analytics and annual reports at runtime. Starts with 0 records.
-- **Schema**: Defined in `backend/schemas/archive_2026_schema.sql`. Contains table `tasks` and backward-compatible view `archive_2026`.
-- **Business Columns (Exact 17 Fields)**:
-  1. `Timestamp` (`timestamp` TEXT)
-  2. `Shift` (`shift` TEXT)
-  3. `Unit` (`unit` TEXT)
-  4. `QTC  Name` (`qtc_name` TEXT)
-  5. `Yubikey Email` (`yubikey_email` TEXT)
-  6. `Labeler Name` (`labeler_name` TEXT)
-  7. `National Id` (`national_id` TEXT)
-  8. `Pc No` (`pc_no` TEXT)
-  9. `Modality` (`modality` TEXT)
-  10. `Queue Name` (`queue_name` TEXT)
-  11. `Task Link` (`task_link` TEXT)
-  12. `Task ID` (`task_id` TEXT)
-  13. `Object Count` (`object_count` INTEGER)
-  14. `Pass` (`pass` TEXT)
-  15. `Stage` (`stage` TEXT)
-  16. `Id` (`id` INTEGER PRIMARY KEY)
-  17. `Created At` (`created_at` TEXT)
-- **Technical Columns**: `source` (TEXT).
+### Database 4: `archive-2026` (Historical 2026 Database)
+- **Role**: Dedicated storage for archived tasks completed in calendar year 2026.
+- **Status**: Newly provisioned, verified with 0 records. Ready to receive annual archival data at the end of 2026.
+- **Business Columns (Exact 17 Fields)**: Matches the 17 authoritative active task fields.
 
-### Database 3: `new-database` (Primary Active)
-- **Purpose**: Active operational database. Receives all live task submissions from form and dashboard.
-- **Access Pattern**: High-frequency read/write (inserts, status updates, user management, authentication sessions). Starts with 0 task records.
-- **Schema**: Defined in `backend/schemas/active_schema.sql`. Contains `task_submissions` (with view `tasks`) and operational tables.
-- **Business Columns (Exact 17 Fields)**: Same 17 fields as `archive-2026`.
-- **Operational Tables**:
-  - `dashboard_users`: User credentials (PBKDF2-SHA256 hashed), roles, status.
-  - `custom_queues`: Custom queue definitions, highlights, visibility.
-  - `custom_qtc`: Quality controller supervisor registry.
-  - `sync_lock`: Distributed concurrency lock for Google Sheets sync.
-  - `sync_checkpoints`: Checkpoints for incremental delta sync.
-  - `sync_meta`: Last sync timestamps and operational telemetry.
-  - `deleted_tasks`: Tombstone table for keyset deletion tracking.
-  - `activity_logs`: Audit trail for user and administrative actions.
+---
 
-## 2.1 Authoritative Business Column Mapping Table
+## 3. Authoritative Business Column Mapping Table
 
-| Original Business Name | Internal SQL Column | Database Target | Type | Semantic Role & Notes |
+| Original Business Name | Internal SQL Column | Applicable Databases | Type | Semantic Role & Notes |
 |:---|:---|:---|:---|:---|
 | **Labelers Data Range** | `labelers_data_range` | `archive-2025` | TEXT | Labeler cohort / batch range (2025 only) |
-| **Shift** | `shift` | All 3 | TEXT | Working shift: Morning, Night, etc. |
-| **Unit** | `unit` | All 3 | TEXT | Floor / department / room unit |
-| **QTC  Name** | `qtc_name` | All 3 | TEXT | Quality Tracking Controller name |
+| **Shift** | `shift` | All task databases | TEXT | Working shift: Morning, Night, etc. |
+| **Unit** | `unit` | All task databases | TEXT | Floor / department / room unit |
+| **QTC  Name** | `qtc_name` | All databases | TEXT | Quality Tracking Controller name |
 | **Yubikey Email (Numbers only)** | `yubikey_email_numbers_only` | `archive-2025` | TEXT | Numeric YubiKey identifier string |
-| **Yubikey Email** | `yubikey_email` | `archive-2026`, `new-database` | TEXT | Enterprise YubiKey email address |
+| **Yubikey Email** | `yubikey_email` | `new-database`, `archive-2026` | TEXT | Enterprise YubiKey email address |
 | **PC No.(الاصل)** | `pc_no_original` | `archive-2025` | TEXT | Original workstation terminal ID |
-| **Pc No** | `pc_no` | `archive-2026`, `new-database` | TEXT | Workstation terminal ID (e.g. PC-101) |
+| **Pc No** | `pc_no` | `new-database`, `archive-2026` | TEXT | Workstation terminal ID (e.g. PC-101) |
 | **Task Tybe** | `task_tybe` | `archive-2025` | TEXT | Intentional spelling from 2025 source |
-| **Stage** | `stage` | `archive-2026`, `new-database` | TEXT | Production lifecycle stage (Stage 1, etc.) |
+| **Stage** | `stage` | `new-database`, `archive-2026` | TEXT | Production lifecycle stage (Stage 1, etc.) |
 | **Skipped Data Range** | `skipped_data_range` | `archive-2025` | TEXT | Range of bypassed / skipped items |
 | **Submissions Data Range** | `submissions_data_range` | `archive-2025` | TEXT | Submission batch grouping range |
-| **Modality** | `modality` | All 3 | TEXT | Annotation modality (Lidar, 2D Box, Lane, etc.) |
+| **Modality** | `modality` | All task databases | TEXT | Annotation modality (Lidar, 2D Box, Lane, etc.) |
 | **FP & QA** | `fp_qa` | `archive-2025` | TEXT | Quality verification state (2025 only) |
-| **Pass** | `pass` | `archive-2026`, `new-database` | TEXT | Task pass: FP (First Pass) or QA |
+| **Pass** | `pass` | `new-database`, `archive-2026` | TEXT | Task pass: FP (First Pass) or QA |
 | **QUEUE** | `queue` | `archive-2025` | TEXT | Target queue classification |
-| **Queue Name** | `queue_name` | `archive-2026`, `new-database` | TEXT | Target queue name |
+| **Queue Name** | `queue_name` | `new-database`, `archive-2026` | TEXT | Target queue name |
 | **Number of Objects** | `number_of_objects` | `archive-2025` | INTEGER | Labeled object count (2025 only) |
-| **Object Count** | `object_count` | `archive-2026`, `new-database` | INTEGER | Labeled object count |
+| **Object Count** | `object_count` | `new-database`, `archive-2026` | INTEGER | Labeled object count |
 | **HC Data Range** | `hc_data_range` | `archive-2025` | TEXT | Historical check / headcount range |
 | **Actual ID** | `actual_id` | `archive-2025` | TEXT | Actual source ID (distinct from Task ID) |
-| **Task ID** | `task_id` | `archive-2026`, `new-database` | TEXT | External unique task identifier string |
-| **Timestamp** | `timestamp` | `archive-2026`, `new-database` | TEXT | Task submission timestamp |
-| **Labeler Name** | `labeler_name` | `archive-2026`, `new-database` | TEXT | Full name of task submitter |
-| **National Id** | `national_id` | `archive-2026`, `new-database` | TEXT | Egyptian National ID (masked for non-supervisors) |
-| **Task Link** | `task_link` | `archive-2026`, `new-database` | TEXT | Annotation tool URL |
-| **Id** | `id` | All 3 | INTEGER PK | Auto-incrementing database primary key |
-| **Created At** | `created_at` | All 3 | TEXT | ISO-8601 record creation timestamp |
+| **Task ID** | `task_id` | `new-database`, `archive-2026` | TEXT | External unique task identifier string |
+| **Timestamp** | `timestamp` | `new-database`, `archive-2026` | TEXT | Task submission timestamp |
+| **Labeler Name** | `labeler_name` | `new-database`, `archive-2026` | TEXT | Full name of task submitter |
+| **National Id** | `national_id` | `new-database`, `archive-2026` | TEXT | Egyptian National ID (masked for non-supervisors) |
+| **Task Link** | `task_link` | `new-database`, `archive-2026` | TEXT | Annotation tool URL |
+| **Id** | `id` | All databases | INTEGER PK | Auto-incrementing database primary key |
+| **Created At** | `created_at` | All databases | TEXT | ISO-8601 record creation timestamp |
 
-## 3. High-Volume Scaling & Index Design (70,000 Rows/Month)
+---
+
+## 4. High-Volume Scaling & Index Design (70,000 Rows/Month)
 
 The system is engineered to handle **70,000 new rows monthly** (~840,000 rows annually) while maintaining sub-millisecond query execution.
 
@@ -148,17 +140,21 @@ Every list endpoint enforces strict pagination:
 - Keyset / offset pagination prevents unbounded memory consumption in Cloudflare Worker isolates.
 - Page 1 requests avoid running full `COUNT(*)` when row count is less than `limit`.
 
-## 4. Initial Provisioning & Safe Admin Setup
+---
 
-### Initializing Schemas
-Run the automated initialization script:
-```bash
-node backend/scripts/init_turso_databases.mjs
-```
-This applies `active_schema.sql` to `new-database` and `archive_schema.sql` to `archive-2025` and `archive-2026`.
+## 5. Environment Secrets & Cloudflare Configuration
 
-### Creating the Root Super Admin
-```bash
-ADMIN_USERNAME="admin" ADMIN_PASSWORD="<YourSecurePassword>" ADMIN_FULL_NAME="Super Administrator" node backend/scripts/setup_admin.mjs
-```
-The password is cryptographically hashed with PBKDF2-SHA256 (100,000 rounds) and a 16-byte cryptographically secure random salt. Zero credentials are committed to Git.
+Cloudflare Workers (both staging `meeg-secure-api-staging` and production `meeg-secure-api`) connect via encrypted secrets managed with `wrangler secret put`:
+
+| Variable / Secret Name | Purpose | Target Database |
+|:---|:---|:---|
+| `TURSO_SHARED_URL` | Turso HTTP endpoint for shared auth & config | `meti-tasks` |
+| `TURSO_SHARED_TOKEN` | Auth token for shared database | `meti-tasks` |
+| `TURSO_ACTIVE_URL` | Turso HTTP endpoint for active task submissions | `new-database` |
+| `TURSO_ACTIVE_TOKEN` | Auth token for active database | `new-database` |
+| `TURSO_ARCHIVE_2025_URL` | Turso HTTP endpoint for 2025 archive | `archive-2025` |
+| `TURSO_ARCHIVE_2025_TOKEN`| Auth token for 2025 archive | `archive-2025` |
+| `TURSO_ARCHIVE_2026_URL` | Turso HTTP endpoint for 2026 archive | `archive-2026` |
+| `TURSO_ARCHIVE_2026_TOKEN`| Auth token for 2026 archive | `archive-2026` |
+| `SESSION_SECRET` | 32-byte cryptographic signing key for JWT tokens | Worker runtime |
+| `SETUP_TOKEN` | Initial root admin setup authorization token | Worker runtime |
