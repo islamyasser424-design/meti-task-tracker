@@ -1574,30 +1574,9 @@
 
       <!-- Navigation Links Container -->
       <div class="side-nav-content">
-        <!-- Section: OPERATIONS -->
-        <div class="side-section-heading">OPERATIONS</div>
-        <button class="side-nav-btn active" id="navBtn_tasks" onclick="switchMainTab('tasks')">
-          <span class="side-nav-icon">📋</span>
-          <span class="side-nav-label">Tasks</span>
-        </button>
-        <button class="side-nav-btn" id="navBtn_queues" onclick="switchMainTab('queues')">
-          <span class="side-nav-icon">🗂️</span>
-          <span class="side-nav-label">Manage QA</span>
-          <span class="side-nav-badge" id="tabQueuesBadge">0</span>
-        </button>
-        <button class="side-nav-btn" id="navBtn_qtc" onclick="switchMainTab('qtc')">
-          <span class="side-nav-icon">👥</span>
-          <span class="side-nav-label">Manage QTC</span>
-          <span class="side-nav-badge" id="tabQTCBadge">0</span>
-        </button>
-        <button class="side-nav-btn" id="navBtn_users" onclick="switchMainTab('users')" style="display:none;">
-          <span class="side-nav-icon">🔐</span>
-          <span class="side-nav-label">Manage Users</span>
-        </button>
-
         <!-- Section: EXECUTIVE ANALYTICS -->
         <div class="side-section-heading">EXECUTIVE ANALYTICS</div>
-        <button class="side-nav-btn" id="navBtn_overview" onclick="switchMainTab('overview')">
+        <button class="side-nav-btn active" id="navBtn_overview" onclick="switchMainTab('overview')">
           <span class="side-nav-icon">▦</span>
           <span class="side-nav-label">Overview</span>
         </button>
@@ -1645,10 +1624,7 @@
           </div>
         </div>
         <div class="side-footer-actions">
-          <button class="side-action-btn" onclick="toggleDashboardTheme()" id="sideThemeBtn" title="Toggle Dark/Light Mode">🌙 Dark</button>
-          <button class="side-action-btn" onclick="openChangePasswordModal()" title="Change password">🔑 Password</button>
-          <a href="index.html" class="side-action-btn" title="Open task entry form">📝 Form</a>
-          <button class="side-action-btn" onclick="logout()" title="Logout">🚪 Logout</button>
+          <button class="side-action-btn" onclick="toggleDashboardTheme()" id="sideThemeBtn" title="Toggle Dark/Light Mode" style="width:100%;">🌙 Dark</button>
         </div>
       </div>
     </aside>
@@ -1660,8 +1636,8 @@
         <div class="workspace-title-box">
           <button class="mobile-toggle-btn" onclick="toggleMobileSidebar()">☰</button>
           <div>
-            <h1 class="workspace-title" id="workspaceTitle">📋 Tasks Telemetry</h1>
-            <p class="workspace-subtitle" id="workspaceSubtitle">Real-time task submissions, QA verification logs & full database search</p>
+            <h1 class="workspace-title" id="workspaceTitle">▦ Executive Overview</h1>
+            <p class="workspace-subtitle" id="workspaceSubtitle">High-level KPIs, sparklines, categories, and submission targets</p>
           </div>
         </div>
         <div class="workspace-top-actions">
@@ -1669,15 +1645,14 @@
             <span id="themeToggleIcon">🌙</span>
             <span id="themeToggleText">Dark</span>
           </button>
-          <span class="workspace-sync-badge" id="liveSyncStatus">● Live Edge Synced</span>
+          <span class="workspace-sync-badge" id="liveSyncStatus">● Live Google Sheet</span>
           <button class="workspace-action-btn" onclick="refreshCurrentWorkspace()">🔄 Refresh</button>
-          <a href="index.html" class="workspace-action-btn" style="text-decoration:none;">📝 Task Form</a>
         </div>
       </header>
 
       <!-- Workspace Content Body -->
       <div class="workspace-content-body">
-        <div id="panelTelemetry">
+        <div id="panelTelemetry" style="display:none;">
 
             <!-- Executive KPI Telemetry Grid -->
       <div class="dash-kpis" id="telemetryKpis">
@@ -2783,7 +2758,7 @@
     }
 
     function switchMainTab(tabName) {
-      if (tabName === "telemetry") tabName = "tasks";
+      if (tabName === "telemetry" || tabName === "tasks" || tabName === "queues" || tabName === "qtc" || tabName === "users") tabName = "overview";
       if (!isPageAllowed(tabName)) {
         var first = PAGE_KEYS.find(function(p) { return isPageAllowed(p.key); });
         tabName = first ? first.key : "tasks";
@@ -2860,7 +2835,7 @@ function refreshCurrentWorkspace() {
       var tabFromParam = params.get("tab");
       var matchingByHash = h ? PAGE_KEYS.find(function(p) { return p.hash && p.hash.toLowerCase() === h.toLowerCase(); }) : null;
       var matchingByParam = tabFromParam ? PAGE_KEYS.find(function(p) { return p.key === tabFromParam; }) : null;
-      var targetTab = matchingByParam ? matchingByParam.key : (matchingByHash ? matchingByHash.key : (h ? "gm_report" : "tasks"));
+      var targetTab = matchingByParam ? matchingByParam.key : (matchingByHash ? matchingByHash.key : "overview");
 
       var savedUser = null;
       try {
@@ -2906,8 +2881,8 @@ function refreshCurrentWorkspace() {
           try { fetchQualityData(true); } catch(e){}
         }
 
-        var target = initialTab || "tasks";
-        if (target === "telemetry") target = "tasks";
+        var target = initialTab || "overview";
+        if (target === "telemetry" || target === "tasks" || target === "queues" || target === "qtc" || target === "users") target = "overview";
         switchMainTab(target);
       } catch(err) {
         console.error("showDashboard fatal error:", err);
