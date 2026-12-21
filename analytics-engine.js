@@ -203,10 +203,10 @@ function barRows(mapA,mapB,cA,cB){const keys=[...new Set([...Object.keys(mapA),.
 const old=document.getElementById('cmpResultSection');if(old)old.remove();const sec=document.createElement('div');sec.id='cmpResultSection';sec.className='cmp-result';
 sec.innerHTML=`<div class="cmp-result-hd"><div class="cmp-result-title">⚖️ Comparison Result <span class="cmp-label cmp-label-a">A: ${esc(lblA)}</span><span style="color:var(--muted);font-size:.65rem">vs</span><span class="cmp-label cmp-label-b">B: ${esc(lblB)}</span></div><button class="btn btn-d" style="padding:3px 8px;font-size:.58rem" onclick="document.getElementById('cmpResultSection').remove()">✕ Close</button></div><div class="cmp-cols"><div class="cmp-col cmp-col-a"><div class="cmp-col-hd cmp-col-hd-a">A — ${esc(lblA)}</div><div class="cmp-stat-row"><span class="cmp-stat-label">Total Submits</span><span class="cmp-stat-val" data-anim-num="${sA.total}">${sA.total}</span></div><div class="cmp-stat-row"><span class="cmp-stat-label">Total Objects</span><span class="cmp-stat-val" data-anim-num="${sA.totalObj}">${sA.totalObj.toLocaleString()}</span></div><div class="cmp-stat-row"><span class="cmp-stat-label">Top Labeler</span><span class="cmp-stat-val" style="font-size:.62rem;font-family:var(--font)">${esc(sA.topLab)}</span></div><div class="cmp-stat-row"><span class="cmp-stat-label">Top QTC</span><span class="cmp-stat-val" style="font-size:.62rem;font-family:var(--font)">${esc(sA.topQtc)}</span></div><div class="cmp-stat-row"><span class="cmp-stat-label">Top Modality</span><span class="cmp-stat-val" style="font-size:.62rem;font-family:var(--font)">${esc(sA.topMod)}</span></div></div><div class="cmp-col"><div class="cmp-col-hd cmp-col-hd-b">B — ${esc(lblB)}</div><div class="cmp-stat-row"><span class="cmp-stat-label">Total Submits</span><span class="cmp-stat-val">${sB.total} ${deltaHtml(sB.total,sA.total)}</span></div><div class="cmp-stat-row"><span class="cmp-stat-label">Total Objects</span><span class="cmp-stat-val">${sB.totalObj.toLocaleString()} ${deltaHtml(sB.totalObj,sA.totalObj)}</span></div><div class="cmp-stat-row"><span class="cmp-stat-label">Top Labeler</span><span class="cmp-stat-val" style="font-size:.62rem;font-family:var(--font)">${esc(sB.topLab)}</span></div><div class="cmp-stat-row"><span class="cmp-stat-label">Top QTC</span><span class="cmp-stat-val" style="font-size:.62rem;font-family:var(--font)">${esc(sB.topQtc)}</span></div><div class="cmp-stat-row"><span class="cmp-stat-label">Top Modality</span><span class="cmp-stat-val" style="font-size:.62rem;font-family:var(--font)">${esc(sB.topMod)}</span></div></div></div>${Object.keys(sA.labMap).length||Object.keys(sB.labMap).length?`<div style="padding:12px 16px;border-top:1px solid var(--border)"><div style="font-size:.62rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">👤 Labeler Comparison</div>${barRows(sA.labMap,sB.labMap,'var(--cmp-a)','var(--cmp-b)')}<div style="display:flex;gap:12px;margin-top:6px;font-size:.58rem"><span style="color:var(--cmp-a)">■ A: ${esc(lblA)}</span><span style="color:var(--cmp-b)">■ B: ${esc(lblB)}</span></div></div>`:''}${Object.keys(sA.modMap).length||Object.keys(sB.modMap).length?`<div style="padding:12px 16px;border-top:1px solid var(--border)"><div style="font-size:.62rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">🔬 Modality Comparison</div>${barRows(sA.modMap,sB.modMap,'var(--cmp-a)','var(--cmp-b)')}</div>`:''}${Object.keys(sA.qMap).length||Object.keys(sB.qMap).length?`<div style="padding:12px 16px;border-top:1px solid var(--border)"><div style="font-size:.62rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">📋 Queue Comparison</div>${barRows(sA.qMap,sB.qMap,'var(--cmp-a)','var(--cmp-b)')}</div>`:''}`;
 const content=document.getElementById('mainContent');content.insertBefore(sec,content.firstChild);setTimeout(animateAllNums,100);sec.scrollIntoView({behavior:'smooth',block:'start'});showToast('✅ Comparison ready!');}
-const SHEET_ID='1g9mPKQMactJKC-BP0Ik3Cw72PLUXCb4VTKFbHYLjc5I';
-const SHEET_NAME='Sheet1';
+const SHEET_ID = (typeof window !== 'undefined' && window.APP_CONFIG && window.APP_CONFIG.SHEET_ID) || '1dzi5qNM9TC0wWCdph0o628VV1h1RlMdUCfgfxuxAMEw';
+const SHEET_NAME = (typeof window !== 'undefined' && window.APP_CONFIG && window.APP_CONFIG.SHEET_NAME) || 'New MSL Labeling';
 const REFRESH_INTERVAL=60;
-const ALL_SHIFTS=["over night","overnight","over night 12 h","morning 12 h","night","morning","over shift (m)","over shift (n)","over shift (on)"];
+const ALL_SHIFTS=["over night","overnight","over night 12 h","morning 12 h","night","morning","over shift (m)","over shift (n)","over shift (on)","m","on","n","shift 12 h (m)","shift 12 h (n)"];
 const PGSZ=75;
 const SC=[{key:'Qtc Name',lbl:'QTC',ic:'🏷️'},{key:'Yubikey Email',lbl:'Email',ic:'✉️'},{key:'Labeler Name',lbl:'Labeler',ic:'👤'},{key:'Pc No',lbl:'Device',ic:'🖥️'},{key:'Modality',lbl:'Modality',ic:'🔬'},{key:'Queue Name',lbl:'Queue',ic:'📋'},{key:'Pass',lbl:'Pass',ic:'✅'}];
 const shiftState={overnight:{on:false,key:"over night"},overnight12h:{on:false,key:"over night 12 h"},morning12h:{on:false,key:"morning 12 h"},night:{on:false,key:"night"},morning:{on:false,key:"morning"},overmshift:{on:false,key:"over shift (m)"},overnshift:{on:false,key:"over shift (n)"},oversonshift:{on:false,key:"over shift (on)"}};
@@ -365,7 +365,7 @@ function idbOpen(){return new Promise((res,rej)=>{try{const r=indexedDB.open(IDB
 function idbGet(k){return idbOpen().then(db=>new Promise((res,rej)=>{const q=db.transaction(IDB_STORE,'readonly').objectStore(IDB_STORE).get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);})).catch(()=>undefined);}
 function idbSet(k,v){return idbOpen().then(db=>new Promise((res,rej)=>{const q=db.transaction(IDB_STORE,'readwrite').objectStore(IDB_STORE).put(v,k);q.onsuccess=()=>res(true);q.onerror=()=>rej(q.error);})).catch(()=>false);}
 function idbClear(){return idbOpen().then(db=>new Promise(res=>{const q=db.transaction(IDB_STORE,'readwrite').objectStore(IDB_STORE).clear();q.onsuccess=q.onerror=()=>res(true);})).catch(()=>false);}
-const SHEET_GID='0'; // gid of the "Data Base" tab — change this if you add/reorder sheet tabs
+const SHEET_GID = (typeof window !== 'undefined' && window.APP_CONFIG && window.APP_CONFIG.SHEET_GID) || '1394210016'; // gid of the active tab
 
 /* ============ QUALITY TAB (Export sheet import) ============ */
 const EXPORT_SHEET_NAME='Export'; // the tab name where you paste the quality data inside the same Google Sheet
@@ -1549,11 +1549,33 @@ function loadData(){
 
 
 
+  if (typeof window !== 'undefined' && window.SheetsDataService && typeof window.SheetsDataService.loadWithSWR === 'function') {
+    window.SheetsDataService.loadWithSWR({
+      sheetId: SHEET_ID,
+      gid: SHEET_GID,
+      onData: function(payload, meta) {
+        if (payload && payload.canonicalTable && payload.canonicalTable.length > 1) {
+          onCsvTable(payload.canonicalTable);
+          lastUpdateTs = payload.syncedAt || Date.now();
+          updateRelativeTime();
+          setTrafficLight(meta && meta.fromCache && meta.stale ? 'yellow' : 'green');
+        }
+      }
+    }).then(() => {
+      setSyncActive(false); if(b)b.disabled=false;
+    }).catch(err => {
+      setSyncActive(false); setTrafficLight('red'); if(b)b.disabled=false;
+      if(rawRows.length>0){showToast('⚠️ Could not refresh — showing last loaded data');}
+      else showErr('Failed to load Google Sheet: '+err.message);
+    });
+    return;
+  }
+
   const base = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID;
   const cacheBust = '&_cb=' + Date.now();
   const urls = [
-    base + '/export?format=csv&gid=' + (SHEET_GID || '0') + cacheBust,
-    base + '/gviz/tq?tqx=out:csv&headers=1&gid=' + (SHEET_GID || '0') + cacheBust
+    base + '/gviz/tq?tqx=out:csv&headers=1&gid=' + (SHEET_GID || '1394210016') + cacheBust,
+    base + '/export?format=csv&gid=' + (SHEET_GID || '1394210016') + cacheBust
   ];
 
 
@@ -1611,13 +1633,36 @@ function cairoToday(){try{return new Date().toLocaleDateString('en-CA',{timeZone
 function onCsvTable(table){
   if(!table.length){showErr('No data returned.');return;}
   hdrs=table[0].map(h=>String(h||'').trim());
-  const hLower=hdrs.map(h=>h.toLowerCase());
+  const hClean=hdrs.map(h=>h.toLowerCase().replace(/\s+/g, ' '));
   sIdx={};
-  ["Shift","Unit","Qtc Name","Yubikey Email","Labeler Name","Pc No","Modality","Queue Name","Location","Pass"].forEach(name=>{
-    const i=hLower.indexOf(name.toLowerCase());if(i>=0)sIdx[name]=i;
+  const findCol = (...names) => {
+    for (const name of names) {
+      const n = name.toLowerCase();
+      const exact = hClean.indexOf(n);
+      if (exact >= 0) return exact;
+      const sub = hClean.findIndex(h => h.includes(n));
+      if (sub >= 0) return sub;
+    }
+    return -1;
+  };
+  const colMappings = {
+    "Shift": ["shift"],
+    "Unit": ["unit", "floor"],
+    "Qtc Name": ["qtc name", "qtc", "supervisor"],
+    "Yubikey Email": ["yubikey email", "yubikey", "email"],
+    "Labeler Name": ["labeler name", "labeler"],
+    "Pc No": ["pc no", "pc no.", "pc", "device"],
+    "Modality": ["modality"],
+    "Queue Name": ["queue name", "queue"],
+    "Location": ["location", "unit", "floor"],
+    "Pass": ["pass", "fp & qa", "fp/qa", "stage"]
+  };
+  Object.keys(colMappings).forEach(name => {
+    const i = findCol(...colMappings[name]);
+    if (i >= 0) sIdx[name] = i;
   });
-  tsIdx=hLower.findIndex(h=>h==='timestamp');if(tsIdx<0)tsIdx=hLower.findIndex(h=>h==='created at');if(tsIdx<0)tsIdx=hLower.findIndex(h=>h==='date');if(tsIdx<0)tsIdx=hLower.findIndex(h=>h.includes('date'));
-  locColIdx=hLower.findIndex(h=>h==='location');if(locColIdx<0)locColIdx=hLower.findIndex(h=>h==='unit');if(locColIdx<0)locColIdx=hLower.findIndex(h=>h==='site');
+  tsIdx = findCol('timestamp', 'created at', 'date');
+  locColIdx = sIdx['Location'] !== undefined ? sIdx['Location'] : findCol('location', 'unit', 'floor', 'site');
 
   const sci=sIdx['Shift'];
   const shiftSet=new Set(ALL_SHIFTS);
@@ -1627,9 +1672,14 @@ function onCsvTable(table){
     const row=table[ri];
     if(!row||!row.length)continue;
     if(row.length===1&&String(row[0]||'').trim()==='')continue;
+    if(tsIdx >= 0 && (!row[tsIdx] || !String(row[tsIdx]).trim())) continue;
     if(sci!==undefined){
-      const sv=String(row[sci]||'').trim().toLowerCase();
-      if(!shiftSet.has(sv))continue;
+      const rawSv=String(row[sci]||'').trim();
+      const sv=rawSv.toLowerCase();
+      if(sv && !shiftSet.has(sv))continue;
+      if (sv === 'm') row[sci] = 'Morning';
+      else if (sv === 'on') row[sci] = 'Over Night';
+      else if (sv === 'n') row[sci] = 'Night';
     }
     while(row.length<numCols)row.push('');
     normRow(row);

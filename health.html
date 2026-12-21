@@ -9,6 +9,7 @@
   <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <script src="config.js"></script>
+  <script src="sheets-data-service.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="shared-theme.css">
   <style>
@@ -232,13 +233,13 @@
         </div>
       </div>
 
-      <!-- 2. Turso Database -->
+      <!-- 2. Google Sheets Data Service (Zero-DB) -->
       <div class="service-card" id="cardDb">
         <div class="card-top">
           <div class="service-name">
-            <span>🗄️</span> Turso Edge SQLite Database
+            <span>📄</span> Google Sheets Data Source (Zero-DB)
           </div>
-          <span class="endpoint-badge">Edge SQLite Over HTTP</span>
+          <span class="endpoint-badge">Index-Mapped CSV / API v4</span>
         </div>
         <div class="card-stats">
           <span id="statusDb" style="font-weight:700;">Testing...</span>
@@ -286,49 +287,50 @@
 
   <script>
     const cfg = window.APP_CONFIG || {};
-    const API_BASE = cfg.API_BASE || window.MEEG_API_URL || localStorage.getItem("meeg_api_url") || "https://meeg-secure-api.islamyasser424.workers.dev";
-    const GAS_WEBAPP_URL = cfg.GAS_WEBAPP_URL || "https://script.google.com/macros/s/AKfycbxa-Id35-ob1ZCgajX-NLKtz6xPLJVqBd20v7rXdlsoTmeP6nhfvl0of2U2j1RKo3A/exec";
-    const ARCHIVE_TABS_URL = cfg.ARCHIVE_TABS_URL || "https://script.google.com/macros/s/AKfycbxIqJnT2eX1Ll1S9MY1iSQmS4FLW1p4N_kLNZcdL0xZOCD2OjxOf2ZdkTx-PDjj_dhj/exec";
-    const ARCHIVE_SHEET_ID = cfg.ARCHIVE_SHEET_ID || "1gDtM7ykuYLFRoOUtV7WVHpOrbCusL1fSaT6nOOm67Cc";
+    const SHEET_ID = cfg.SHEET_ID || "1dzi5qNM9TC0wWCdph0o628VV1h1RlMdUCfgfxuxAMEw";
+    const SHEET_GID = cfg.SHEET_GID || "1394210016";
+    const GAS_WEBAPP_URL = cfg.GAS_WEBAPP_URL || "";
 
-    document.getElementById("epWorker").textContent = API_BASE || "Not configured";
-    document.getElementById("epGas").textContent = GAS_WEBAPP_URL ? (GAS_WEBAPP_URL.slice(0, 45) + '...') : "Not configured";
-    document.getElementById("epArchive").textContent = ARCHIVE_TABS_URL ? (ARCHIVE_TABS_URL.slice(0, 45) + '...') : (ARCHIVE_SHEET_ID || "Not configured");
+    document.getElementById("epWorker").textContent = "Zero-DB Mode (Google Sheets SWR)";
+    document.getElementById("epGas").textContent = GAS_WEBAPP_URL ? (GAS_WEBAPP_URL.slice(0, 45) + '...') : "Optional (Not configured)";
+    document.getElementById("epArchive").textContent = "Sheet: " + SHEET_ID.slice(0, 14) + "... (gid=" + SHEET_GID + ")";
 
     let results = {};
 
-    async function testWorker() {
+    async function testSheets() {
       const t0 = performance.now();
       try {
-        if (!API_BASE) throw new Error("API_BASE is empty");
-        const res = await fetch(API_BASE + "/api/health", { cache: "no-store" });
+        if (!window.SheetsDataService) throw new Error("SheetsDataService not loaded");
+        const payload = await window.SheetsDataService.loadWithSWR({
+          sheetId: SHEET_ID,
+          gid: SHEET_GID,
+          force: true
+        });
         const latency = Math.round(performance.now() - t0);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        results.worker = { ok: true, latency, status: 'Healthy', details: data };
+        const s = payload.summary || {};
+        results.worker = { ok: true, latency, status: 'Healthy', totalTasks: s.totalTasks || 0 };
+        results.db = {
+          ok: true,
+          latency,
+          status: 'Connected (Google Sheet)',
+          queuesCount: s.uniqueQueues || 0,
+          submitted: s.submittedCount || 0,
+          skipped: s.skippedCount || 0
+        };
       } catch (err) {
-        results.worker = { ok: false, latency: Math.round(performance.now() - t0), error: err.message };
-      }
-    }
-
-    async function testDb() {
-      const t0 = performance.now();
-      try {
-        if (!API_BASE) throw new Error("API_BASE is empty");
-        const res = await fetch(API_BASE + "/api/queues", { cache: "no-store" });
         const latency = Math.round(performance.now() - t0);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        results.db = { ok: true, latency, status: 'Connected', queuesCount: (data.queues||[]).length };
-      } catch (err) {
-        results.db = { ok: false, latency: Math.round(performance.now() - t0), error: err.message };
+        results.worker = { ok: false, latency, error: err.message };
+        results.db = { ok: false, latency, error: err.message };
       }
     }
 
     async function testGas() {
       const t0 = performance.now();
+      if (!GAS_WEBAPP_URL) {
+        results.gas = { ok: true, latency: 0, status: 'Optional (Disabled)' };
+        return;
+      }
       try {
-        if (!GAS_WEBAPP_URL) throw new Error("GAS_WEBAPP_URL is empty");
         const res = await fetch(GAS_WEBAPP_URL + "?action=all", { cache: "no-store" });
         const latency = Math.round(performance.now() - t0);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -338,65 +340,38 @@
       }
     }
 
-    async function testArchive() {
-      const t0 = performance.now();
-      try {
-        if (!ARCHIVE_TABS_URL && !ARCHIVE_SHEET_ID) throw new Error("No archive endpoint configured");
-        let ok = false;
-        if (ARCHIVE_TABS_URL) {
-          const res = await fetch(ARCHIVE_TABS_URL, { cache: "no-store" });
-          if (res.ok) ok = true;
-        }
-        if (!ok && ARCHIVE_SHEET_ID) {
-          const res = await fetch(`https://docs.google.com/spreadsheets/d/${ARCHIVE_SHEET_ID}/gviz/tq?tqx=out:csv&headers=1`, { cache: "no-store" });
-          if (res.ok) ok = true;
-        }
-        const latency = Math.round(performance.now() - t0);
-        results.archive = { ok: true, latency, status: 'Online' };
-      } catch (err) {
-        results.archive = { ok: false, latency: Math.round(performance.now() - t0), error: err.message };
-      }
-    }
-
     function updateUi() {
-      // Worker
       const w = results.worker || {};
       document.getElementById("statusWorker").textContent = w.ok ? "🟢 Healthy" : "🔴 Offline";
       document.getElementById("latencyWorker").textContent = (w.latency || 0) + " ms";
-      document.getElementById("msgWorker").textContent = w.ok ? "API responding normally" : ("Error: " + w.error);
+      document.getElementById("msgWorker").textContent = w.ok
+        ? `Google Sheets SWR engine loaded ${w.totalTasks.toLocaleString()} rows`
+        : ("Error: " + w.error);
 
-      // DB
       const d = results.db || {};
-      document.getElementById("statusDb").textContent = d.ok ? "🟢 Connected" : "🔴 Error";
+      document.getElementById("statusDb").textContent = d.ok ? "🟢 Zero-DB Active" : "🔴 Error";
       document.getElementById("latencyDb").textContent = (d.latency || 0) + " ms";
-      document.getElementById("msgDb").textContent = d.ok ? `Operational (${d.queuesCount} active queues)` : ("Error: " + d.error);
+      document.getElementById("msgDb").textContent = d.ok
+        ? `${d.submitted.toLocaleString()} Submitted • ${d.skipped.toLocaleString()} Skipped • ${d.queuesCount} Queues`
+        : ("Error: " + d.error);
 
-      // GAS
       const g = results.gas || {};
-      document.getElementById("statusGas").textContent = g.ok ? "🟢 Operational" : "🔴 Unreachable";
+      document.getElementById("statusGas").textContent = g.ok ? "🟢 Operational" : "🟡 Unreachable";
       document.getElementById("latencyGas").textContent = (g.latency || 0) + " ms";
-      document.getElementById("msgGas").textContent = g.ok ? "Roster sync active" : ("Error: " + g.error);
+      document.getElementById("msgGas").textContent = g.ok ? g.status : ("Error: " + g.error);
 
-      // Archive
-      const a = results.archive || {};
-      document.getElementById("statusArchive").textContent = a.ok ? "🟢 Operational" : "🔴 Degraded";
-      document.getElementById("latencyArchive").textContent = (a.latency || 0) + " ms";
-      document.getElementById("msgArchive").textContent = a.ok ? "Tab lookup proxy active" : ("Error: " + a.error);
+      document.getElementById("statusArchive").textContent = "🟢 Unified in Sheet";
+      document.getElementById("latencyArchive").textContent = "0 ms";
+      document.getElementById("msgArchive").textContent = "Single source of truth (GID " + SHEET_GID + ")";
 
-      // Overall
-      const allOk = w.ok && d.ok && g.ok && a.ok;
-      const anyOk = w.ok || d.ok;
       const badge = document.getElementById("overallBadge");
       const text = document.getElementById("overallText");
-      if (allOk) {
+      if (w.ok && d.ok) {
         badge.className = "overall-badge";
-        text.textContent = "All Systems Operational";
-      } else if (anyOk) {
-        badge.className = "overall-badge warn";
-        text.textContent = "Partially Degraded Performance";
+        text.textContent = "All Systems Operational (Zero-DB)";
       } else {
         badge.className = "overall-badge err";
-        text.textContent = "Critical System Outage";
+        text.textContent = "Google Sheet Connection Issue";
       }
     }
 
@@ -405,7 +380,7 @@
       btn.textContent = "Testing...";
       btn.disabled = true;
 
-      await Promise.allSettled([testWorker(), testDb(), testGas(), testArchive()]);
+      await Promise.allSettled([testSheets(), testGas()]);
       updateUi();
 
       btn.textContent = "🔄 Re-test All Services";
@@ -415,11 +390,7 @@
     function copyDiagnosticReport() {
       const report = {
         timestamp: new Date().toISOString(),
-        config: {
-          API_BASE: API_BASE || "none",
-          GAS_WEBAPP_URL: GAS_WEBAPP_URL ? "configured" : "missing",
-          ARCHIVE_TABS_URL: ARCHIVE_TABS_URL ? "configured" : "missing"
-        },
+        config: { SHEET_ID, SHEET_GID, mode: "zero-db-google-sheets" },
         diagnostics: results
       };
       navigator.clipboard.writeText(JSON.stringify(report, null, 2)).then(() => {
@@ -427,7 +398,6 @@
       });
     }
 
-    // Auto-run on load
     runDiagnostics();
   </script>
 </body>

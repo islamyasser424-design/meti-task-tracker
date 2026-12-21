@@ -34,3 +34,15 @@ node_modules/
 
 # Runtime Application Configuration (Untracked)
 config.js
+
+# Local AI Agent Directories
+.agent/
+.agents/
+
+.turso_token
+*.turso_token
+
+# Large data and workbook archives
+*.xlsx
+*.csv
+Archive_2025_full.xlsx

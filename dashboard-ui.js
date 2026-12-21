@@ -783,12 +783,15 @@ window.toggleGlobalFilter = toggleGlobalFilter;
 
 function getGlobalFilterOptions() {
   const source = (typeof rawRows !== 'undefined' && rawRows && rawRows.length) ? rawRows : ((window.rawRows && window.rawRows.length) ? window.rawRows : ((typeof fcache !== 'undefined' && fcache) ? fcache : []));
-  const idx = name => hdrs ? hdrs.findIndex(h => h.trim().toLowerCase() === name.toLowerCase()) : -1;
+  const idx = (...names) => hdrs ? hdrs.findIndex(h => {
+    const cl = h.trim().toLowerCase().replace(/\s+/g, ' ');
+    return names.some(n => cl === n.toLowerCase() || cl.includes(n.toLowerCase()));
+  }) : -1;
   const si = idx('shift');
-  const fi = hdrs ? hdrs.findIndex(h => ['floor', 'unit'].includes(h.trim().toLowerCase())) : -1;
-  const qi = hdrs ? hdrs.findIndex(h => ['qtc name', 'qtc', 'supervisor'].includes(h.trim().toLowerCase())) : -1;
-  const mi = hdrs ? hdrs.findIndex(h => ['modality', 'mod'].includes(h.trim().toLowerCase())) : -1;
-  const pi = hdrs ? hdrs.findIndex(h => ['pass', 'stage'].includes(h.trim().toLowerCase())) : -1;
+  const fi = idx('floor', 'unit');
+  const qi = idx('qtc name', 'qtc', 'supervisor');
+  const mi = idx('modality', 'mod');
+  const pi = idx('pass', 'fp & qa', 'fp/qa', 'stage');
 
   const shifts = [...new Set(source.map(r => si >= 0 ? String(r[si] || '').trim() : '').filter(Boolean))].sort();
   const floors = [...new Set(source.map(r => fi >= 0 ? deriveFloor(r[fi]) : '').filter(Boolean))].sort();
@@ -812,6 +815,8 @@ function renderUniversalFilterBar(pageKey) {
   const cToday = cairoToday();
   const isToday = globalUnifiedFilters.date === cToday;
   const isYesterday = globalUnifiedFilters.date === _addDays(cToday, -1);
+  const defWin = (window._sheetsSummary && window._sheetsSummary.defaultWindow) || { from: _addDays(cToday, -6), to: cToday };
+  const isLast7 = !globalUnifiedFilters.date && Boolean(globalUnifiedFilters.from && globalUnifiedFilters.to && globalUnifiedFilters.from === defWin.from && globalUnifiedFilters.to === defWin.to);
   const isAllDays = !globalUnifiedFilters.date && !globalUnifiedFilters.from && !globalUnifiedFilters.to;
 
   const hasAnyFilter = Boolean(
@@ -859,6 +864,7 @@ function renderUniversalFilterBar(pageKey) {
           + '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">'
             + '<input type="date" class="uf-input-date" id="ufDate_' + pageKey + '" value="' + esc(globalUnifiedFilters.date) + '" title="Select any date to filter all data">'
             + '<div class="uf-presets-group">'
+              + '<button type="button" class="uf-preset-btn ' + (isLast7 ? 'active' : '') + '" data-uf-date-preset="last7">Last 7 Days</button>'
               + '<button type="button" class="uf-preset-btn ' + (isToday ? 'active' : '') + '" data-uf-date-preset="today">Today</button>'
               + '<button type="button" class="uf-preset-btn ' + (isYesterday ? 'active' : '') + '" data-uf-date-preset="yesterday">Yesterday</button>'
               + '<button type="button" class="uf-preset-btn ' + (isAllDays ? 'active' : '') + '" data-uf-date-preset="all">All</button>'
@@ -958,15 +964,24 @@ function bindUniversalFilterBar(container, pageKey) {
   panel.querySelectorAll('[data-uf-date-preset]').forEach(btn => {
     btn.onclick = () => {
       const preset = btn.dataset.ufDatePreset;
-      if (preset === 'today') {
+      if (preset === 'last7') {
+        const defWin = (window._sheetsSummary && window._sheetsSummary.defaultWindow) || { from: _addDays(cairoToday(), -6), to: cairoToday() };
+        globalUnifiedFilters.date = '';
+        globalUnifiedFilters.from = defWin.from || '';
+        globalUnifiedFilters.to = defWin.to || '';
+      } else if (preset === 'today') {
         globalUnifiedFilters.date = cairoToday();
+        globalUnifiedFilters.from = '';
+        globalUnifiedFilters.to = '';
       } else if (preset === 'yesterday') {
         globalUnifiedFilters.date = _addDays(cairoToday(), -1);
+        globalUnifiedFilters.from = '';
+        globalUnifiedFilters.to = '';
       } else if (preset === 'all') {
         globalUnifiedFilters.date = '';
+        globalUnifiedFilters.from = '';
+        globalUnifiedFilters.to = '';
       }
-      globalUnifiedFilters.from = '';
-      globalUnifiedFilters.to = '';
       applyGlobalFilters();
     };
   });
@@ -3477,7 +3492,9 @@ async function fetchSheetText(url,timeoutMs=45000){
 
    const first=parseCSV(firstLine)[0]||[];
 
-   if(!first.some(h=>String(h).trim().toLowerCase()==='queue name')||!first.some(h=>String(h).trim().toLowerCase()==='pass'))throw new Error('The source response is missing Queue Name or Pass');
+   const hasQueue = first.some(h=>['queue name', 'queue'].includes(String(h).trim().toLowerCase()));
+   const hasPass = first.some(h=>['pass', 'fp & qa', 'fp/qa', 'stage'].includes(String(h).trim().toLowerCase()));
+   if(!hasQueue || !hasPass) throw new Error('The source response is missing Queue Name or Pass');
 
    return text;
 
@@ -3524,74 +3541,81 @@ parseCSVAsync=function(text){
 
 
 // ============================================================
-// SINGLE GOOGLE SHEET DATA INTEGRATION (Zero Database Calls)
-// Google Sheet: 1g9mPKQMactJKC-BP0Ik3Cw72PLUXCb4VTKFbHYLjc5I (gid=0)
+// ZERO-DB GOOGLE SHEETS DATA SERVICE INTEGRATION (SWR + Worker)
+// Single Source of Truth: Google Sheet (strict index mapping 0..19)
 // ============================================================
-const SHEET_ID = (typeof window !== 'undefined' && window.APP_CONFIG && window.APP_CONFIG.SHEET_ID) || '1g9mPKQMactJKC-BP0Ik3Cw72PLUXCb4VTKFbHYLjc5I';
-const SHEET_GID = (typeof window !== 'undefined' && window.APP_CONFIG && window.APP_CONFIG.SHEET_GID) || '0';
-const SHEET_NAME = (typeof window !== 'undefined' && window.APP_CONFIG && window.APP_CONFIG.SHEET_NAME) || 'Sheet1';
+const SHEET_ID = (typeof window !== 'undefined' && window.APP_CONFIG && window.APP_CONFIG.SHEET_ID) || '1dzi5qNM9TC0wWCdph0o628VV1h1RlMdUCfgfxuxAMEw';
+const SHEET_GID = (typeof window !== 'undefined' && window.APP_CONFIG && window.APP_CONFIG.SHEET_GID) || '1394210016';
+const SHEET_NAME = (typeof window !== 'undefined' && window.APP_CONFIG && window.APP_CONFIG.SHEET_NAME) || 'Form Responses ';
 
-function syncSubmissionsFromTable(table) {
-  if (!table || table.length < 2) return;
-  const headers = table[0].map(h => String(h || '').trim().toLowerCase());
-  const getIdx = name => headers.indexOf(name.toLowerCase());
+let _defaultWindowApplied = false;
+let _lastSheetsSyncedAt = 0;
 
-  const tsI = getIdx('timestamp');
-  const shiftI = getIdx('shift');
-  const unitI = getIdx('unit');
-  const qtcI = getIdx('qtc name');
-  const yubiI = getIdx('yubikey email');
-  const nameI = getIdx('labeler name');
-  const natI = getIdx('national id');
-  const pcI = getIdx('pc no');
-  const modI = getIdx('modality');
-  const qI = getIdx('queue name');
-  const linkI = getIdx('task link');
-  const idI = getIdx('id');
-  const objI = getIdx('object count');
-  const passI = getIdx('pass');
-  const stageI = getIdx('stage');
-  const createdI = getIdx('created at');
+function updateSheetsSyncBadge(syncedAt, totalCount, isRevalidating) {
+  if (syncedAt) _lastSheetsSyncedAt = syncedAt;
+  const label = (window.SheetsDataService && typeof window.SheetsDataService.formatLastSynced === 'function')
+    ? window.SheetsDataService.formatLastSynced(_lastSheetsSyncedAt)
+    : 'Last synced: just now';
+  const countStr = typeof totalCount === 'number' ? (' • ' + totalCount.toLocaleString() + ' rows') : '';
+  const suffix = isRevalidating ? ' (refreshing…)' : '';
 
-  const submissions = [];
+  const syncEl = document.getElementById('syncStatus');
+  if (syncEl) syncEl.textContent = '● ' + label + countStr + suffix;
+
+  const pillEl = document.getElementById('syncIndicator');
+  if (pillEl) pillEl.textContent = (isRevalidating ? '⏳ ' : '🟢 ') + label + countStr;
+}
+
+if (typeof setInterval !== 'undefined') {
+  setInterval(function () {
+    if (_lastSheetsSyncedAt) {
+      const cnt = (typeof _allSubmissions !== 'undefined' && Array.isArray(_allSubmissions)) ? _allSubmissions.length : undefined;
+      updateSheetsSyncBadge(_lastSheetsSyncedAt, cnt, false);
+    }
+  }, 30000);
+}
+
+function syncSubmissionsFromRecords(records, summary, syncedAt, isRevalidating) {
+  if (!Array.isArray(records)) return;
+  window._sheetsRecords = records;
+  window._sheetsSummary = summary || null;
+
+  const submissions = new Array(records.length);
   const map = (typeof _submissionsMap !== 'undefined' && _submissionsMap instanceof Map) ? _submissionsMap : new Map();
   map.clear();
   const qSet = new Set();
   const qtcSet = new Set();
 
-  // Iterate backwards from newest row at bottom of sheet to oldest
-  for (let i = table.length - 1; i >= 1; i--) {
-    const r = table[i];
-    if (!r || !r.length) continue;
-    const task_id = String((idI >= 0 ? r[idI] : '') || '').trim();
-    const id = task_id || String(i);
-    const qn = String((qI >= 0 ? r[qI] : '') || '').trim();
-    const qtc = String((qtcI >= 0 ? r[qtcI] : '') || '').trim();
-    if (qn) qSet.add(qn);
-    if (qtc) qtcSet.add(qtc);
-
+  // Newest first (reverse order of sheet append)
+  for (let i = records.length - 1, outIdx = 0; i >= 0; i--, outIdx++) {
+    const rec = records[i];
+    if (rec.queueName) qSet.add(rec.queueName);
+    if (rec.qtcName) qtcSet.add(rec.qtcName);
     const rowObj = {
-      id: id,
-      task_id: task_id,
-      timestamp: String((tsI >= 0 ? r[tsI] : '') || '').trim(),
-      shift: String((shiftI >= 0 ? r[shiftI] : '') || '').trim(),
-      unit: String((unitI >= 0 ? r[unitI] : '') || '').trim(),
-      qtc_name: qtc,
-      yubikey_email: String((yubiI >= 0 ? r[yubiI] : '') || '').trim(),
-      labeler_name: String((nameI >= 0 ? r[nameI] : '') || '').trim(),
-      national_id: String((natI >= 0 ? r[natI] : '') || '').trim(),
-      pc_no: String((pcI >= 0 ? r[pcI] : '') || '').trim(),
-      modality: String((modI >= 0 ? r[modI] : '') || '').trim(),
-      queue_name: qn,
-      task_link: String((linkI >= 0 ? r[linkI] : '') || '').trim(),
-      object_count: parseInt(objI >= 0 ? r[objI] : 0, 10) || 0,
-      pass: String((passI >= 0 ? r[passI] : '') || '').trim(),
-      stage: String((stageI >= 0 ? r[stageI] : '') || '').trim(),
-      created_at: String((createdI >= 0 ? r[createdI] : '') || '').trim(),
-      source: "Google Sheet"
+      id: rec.id,
+      task_id: rec.taskId,
+      timestamp: rec.timestamp,
+      iso_date: rec.isoDate,
+      shift: rec.shift,
+      unit: rec.unit,
+      qtc_name: rec.qtcName,
+      yubikey_email: rec.yubikeyEmail,
+      labeler_name: rec.labelerName,
+      national_id: '',
+      pc_no: rec.pcNo,
+      modality: rec.modality,
+      queue_name: rec.queueName,
+      queue_code: rec.queueCode,
+      task_link: rec.taskLink,
+      object_count: rec.numberOfObjects,
+      pass: rec.fpQa,
+      stage: rec.taskStatus,
+      skip_reason: rec.reasonForSkipping,
+      created_at: rec.timestamp,
+      source: 'Google Sheet'
     };
-    submissions.push(rowObj);
-    map.set(id, rowObj);
+    submissions[outIdx] = rowObj;
+    map.set(rec.id, rowObj);
   }
 
   if (typeof _allSubmissions !== 'undefined') {
@@ -3609,10 +3633,26 @@ function syncSubmissionsFromTable(table) {
     if (typeof applyFilters === 'function') applyFilters();
   }
 
-  const sync = document.getElementById("syncStatus");
-  if (sync) {
-    const timeStr = new Date().toLocaleTimeString("en-US", { timeZone: "Africa/Cairo", hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
-    sync.textContent = "● Synced directly from Google Sheet (" + timeStr + ") • " + submissions.length.toLocaleString() + " rows";
+  // Smart default recent window (Last 7 Days of available data) for instant initial paint on 63k+ rows
+  if (!_defaultWindowApplied && summary && summary.defaultWindow && summary.defaultWindow.from && summary.defaultWindow.to) {
+    if (!globalUnifiedFilters.date && !globalUnifiedFilters.from && !globalUnifiedFilters.to && records.length > 500) {
+      globalUnifiedFilters.from = summary.defaultWindow.from;
+      globalUnifiedFilters.to = summary.defaultWindow.to;
+    }
+    _defaultWindowApplied = true;
+  }
+
+  updateSheetsSyncBadge(syncedAt || Date.now(), submissions.length, isRevalidating);
+}
+
+function syncSubmissionsFromTable(table) {
+  if (!table || table.length < 2) return;
+  if (typeof window !== 'undefined' && window.SheetsDataService && typeof window.SheetsDataService.ingestRawRows === 'function') {
+    const parsed = window.SheetsDataService.ingestRawRows(table, {
+      defaultWindowDays: (window.APP_CONFIG && window.APP_CONFIG.DEFAULT_WINDOW_DAYS) || 7
+    });
+    syncSubmissionsFromRecords(parsed.records, parsed.summary, Date.now(), false);
+    return;
   }
 }
 
@@ -3635,116 +3675,53 @@ loadData = function(force) {
   setTrafficLight('yellow');
   if (button) button.disabled = true;
 
-  // Fast cache hydration: immediately render from IndexedDB if memory is empty
-  if (!rawRows.length && !_instantCacheAttempted) {
-    _instantCacheAttempted = true;
-    idbGet('meti_dataset_cache_v2').then(cached => {
-      const tbl = cached?.table || (Array.isArray(cached) ? cached : null);
-      if (tbl && tbl.length > 1 && !rawRows.length) {
-        onCsvTable(tbl);
-        syncSubmissionsFromTable(tbl);
-        refreshActiveRouteView();
-        setTrafficLight('yellow');
-        if (typeof showToast === 'function') {
-          showToast('⚡ Showing cached data — syncing latest updates…');
-        }
-      } else {
-        idbGet('meeg_analytics_table').then(cTbl => {
-          if (cTbl && Array.isArray(cTbl) && cTbl.length > 1 && !rawRows.length) {
-            onCsvTable(cTbl);
-            syncSubmissionsFromTable(cTbl);
-            refreshActiveRouteView();
-            setTrafficLight('yellow');
-          }
-        }).catch(() => {});
-      }
-    }).catch(() => {});
-  }
-
   if (!rawRows.length) {
     const mc = $('mainContent');
     if (mc && !mc.querySelector('.loc-section') && !document.querySelector('.gm-container') && !document.querySelector('.qa-container')) {
-      mc.innerHTML = '<div class="loader"><div class="spin"></div><span class="ltxt">Loading source data from Google Sheet…</span></div>';
+      mc.innerHTML = '<div class="loader"><div class="spin"></div><span class="ltxt">Loading data from Google Sheet…</span></div>';
     }
   }
 
-  const base = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID;
-  const cleanQuery = encodeURIComponent('select * where A is not null');
-  const cacheBust = '&_cb=' + Date.now();
-  const urls = [
-    base + '/export?format=csv&gid=' + encodeURIComponent(SHEET_GID || '0') + cacheBust,
-    base + '/gviz/tq?tqx=out:csv&headers=1&gid=' + encodeURIComponent(SHEET_GID || '0') + cacheBust,
-    base + '/gviz/tq?tqx=out:csv&headers=1&tq=' + cleanQuery + (SHEET_GID ? '&gid=' + encodeURIComponent(SHEET_GID) : '') + cacheBust
-  ];
+  const svc = typeof window !== 'undefined' ? window.SheetsDataService : null;
+  if (!svc || typeof svc.loadWithSWR !== 'function') {
+    if (typeof showErr === 'function') showErr('SheetsDataService module is not loaded.');
+    setSyncActive(false);
+    if (button) button.disabled = false;
+    return Promise.resolve();
+  }
 
-  sheetLoadPromise = (async () => {
-    let failure = null;
-    let text = null;
-
-    for (const url of urls) {
-      try {
-        text = await fetchSheetText(url, 45000);
-        if (text && text.trim().length > 50) break;
-      } catch (e) {
-        failure = e;
-      }
-    }
-
-    if (!text || text.trim().length <= 50) {
-      throw new Error(failure?.message || 'Unable to download Google Sheet CSV');
-    }
-
-    const hash = simpleHash(text);
-    if (!force && hash === _lastCsvHash && rawRows.length) {
-      lastUpdateTs = Date.now();
-      updateRelativeTime();
-      setTrafficLight('green');
-      return;
-    }
-
-    const table = await parseCSVAsync(text);
-    if (!table || table.length < 2) {
-      throw new Error('Google Sheet returned an empty CSV');
-    }
-
-    onCsvTable(table);
-    _lastCsvHash = hash;
-    syncSubmissionsFromTable(table);
+  const applyPayload = (payload, meta) => {
+    if (!payload || !payload.canonicalTable || payload.canonicalTable.length < 2) return;
+    const isRevalidating = Boolean(meta && meta.fromCache && meta.stale);
+    onCsvTable(payload.canonicalTable);
+    _lastCsvHash = payload.csvHash || _lastCsvHash;
+    syncSubmissionsFromRecords(payload.records, payload.summary, payload.syncedAt, isRevalidating);
+    lastUpdateTs = payload.syncedAt || Date.now();
+    if (typeof updateRelativeTime === 'function') updateRelativeTime();
+    setTrafficLight(isRevalidating ? 'yellow' : 'green');
     refreshActiveRouteView();
+    if (meta && meta.fromCache && meta.stale && typeof showToast === 'function') {
+      showToast('⚡ Instant cache loaded — refreshing latest Google Sheet rows in background…');
+    }
+  };
 
-    setTrafficLight('green');
-    try {
-      if (typeof idbSet === 'function') {
-        idbSet('meti_dataset_cache_v2', { v: (typeof AUTH_VER !== 'undefined' ? AUTH_VER : '1'), timestamp: Date.now(), table });
-        idbSet('meeg_analytics_table', table);
-        idbSet('csv', { v: (typeof AUTH_VER !== 'undefined' ? AUTH_VER : '1'), ts: Date.now(), text });
-      }
-    } catch (e) {}
-
-  })().catch(async (err) => {
-    console.warn('Google Sheet fetch error:', err);
+  sheetLoadPromise = svc.loadWithSWR({
+    sheetId: SHEET_ID,
+    gid: SHEET_GID,
+    force: Boolean(force),
+    ttlSeconds: (window.APP_CONFIG && window.APP_CONFIG.CACHE_TTL_SECONDS) || 90,
+    defaultWindowDays: (window.APP_CONFIG && window.APP_CONFIG.DEFAULT_WINDOW_DAYS) || 7,
+    onData: applyPayload
+  }).catch((err) => {
+    console.warn('Google Sheet SWR fetch error:', err);
     if (!rawRows.length) {
-      try {
-        const cached = await idbGet('meti_dataset_cache_v2');
-        const tbl = cached?.table || (Array.isArray(cached) ? cached : null);
-        if (tbl && tbl.length > 1) {
-          onCsvTable(tbl);
-          syncSubmissionsFromTable(tbl);
-          refreshActiveRouteView();
-          setTrafficLight('yellow');
-          if (typeof showToast === 'function') {
-            showToast('Showing offline cached data: ' + err.message);
-          }
-          return;
-        }
-      } catch (e) {}
       if (typeof showErr === 'function') {
         showErr('Could not load Google Sheet: ' + (err.message || 'Network error') + '. Check connection, then retry.');
       }
     } else {
       setTrafficLight('red');
       if (typeof showToast === 'function') {
-        showToast('Refresh failed — keeping current data. ' + (err.message || ''));
+        showToast('Refresh failed — keeping cached data. ' + (err.message || ''));
       }
     }
   }).finally(() => {
@@ -4362,13 +4339,16 @@ function getTaskShiftCategory(r) {
 }
 
 function gmQueueReport(rows, universe = rows) {
-  const idx = name => hdrs ? hdrs.findIndex(h => h.trim().toLowerCase() === name.toLowerCase()) : -1;
-  const qi = idx('Queue Name');
+  const idx = (...names) => hdrs ? hdrs.findIndex(h => {
+    const cl = h.trim().toLowerCase().replace(/\s+/g, ' ');
+    return names.some(n => cl === n.toLowerCase() || cl.includes(n.toLowerCase()));
+  }) : -1;
+  const qi = idx('Queue Name', 'queue');
   const mi = idx('Modality');
-  const pi = idx('Pass');
+  const pi = idx('Pass', 'fp & qa', 'fp/qa', 'stage');
   const ni = idx('National Id');
-  const li = idx('Labeler Name');
-  const sti = idx('Stage');
+  const li = idx('Labeler Name', 'labeler');
+  const sti = idx('Stage', 'task status');
 
   const groups = new Map();
 
