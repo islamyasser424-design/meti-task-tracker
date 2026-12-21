@@ -1,12 +1,15 @@
 /**
- * Runtime configuration example
+ * Runtime configuration example (copy to config.js for browser/GitHub Pages deployment)
+ * Single source of truth: Google Sheets (zero database layer)
  */
 window.APP_CONFIG = {
-  API_BASE: "https://meti-task-tracker-api.eslam-mohamed2002324.workers.dev",
-  GAS_WEBAPP_URL: "https://script.google.com/macros/s/AKfycbxa-Id35-ob1ZCgajX-NLKtz6xPLJVqBd20v7rXdlsoTmeP6nhfvl0of2U2j1RKo3A/exec",
-  ARCHIVE_TABS_URL: "",
-  ARCHIVE_SHEET_ID: "",
-  SHEET_ID: "1g9mPKQMactJKC-BP0Ik3Cw72PLUXCb4VTKFbHYLjc5I",
-  SHEET_GID: "0",
-  SHEET_NAME: "Sheet1"
+  // Leave empty ("") for pure client-side IndexedDB + Web Worker mode (GitHub Pages)
+  // Or set to "/api/sheets" when serving via `npm start` (server.js with SWR API cache)
+  SHEETS_API_BASE: "",
+  GAS_WEBAPP_URL: "",
+  SHEET_ID: "1dzi5qNM9TC0wWCdph0o628VV1h1RlMdUCfgfxuxAMEw",
+  SHEET_GID: "1394210016",
+  SHEET_NAME: "Form Responses ",
+  CACHE_TTL_SECONDS: 90,
+  DEFAULT_WINDOW_DAYS: 7
 };

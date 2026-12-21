@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <script src="config.js"></script>
+<script src="sheets-data-service.js"></script>
   <meta charset="UTF-8">
   <script>
     (function(){
@@ -1785,12 +1786,12 @@
             </button>
             <button class="btn-action secondary" onclick="resetAllFilters()" title="Reset all filters">🧹 Clear</button>
             <button class="btn-action" onclick="fetchLiveData()">🔄 Refresh</button>
-            <button class="btn-action" id="btnSyncSheets" onclick="syncGoogleSheetsClient()" title="Auto-Sync data from Google Sheets into Database" style="background: linear-gradient(135deg, #0d9488 0%, #0284c7 100%); color:#fff; border:none; display:inline-flex; align-items:center; gap:6px;">
+            <button class="btn-action" id="btnSyncSheets" onclick="syncGoogleSheetsClient()" title="Refresh live data from Google Sheets (SWR background revalidation)" style="background: linear-gradient(135deg, #0d9488 0%, #0284c7 100%); color:#fff; border:none; display:inline-flex; align-items:center; gap:6px;">
               <span id="syncIcon">⚡</span>
-              <span id="syncText">Sync Sheets</span>
+              <span id="syncText">Refresh Data</span>
             </button>
             <button class="btn-action success" onclick="exportFilteredData()" title="Export currently filtered view to CSV">📥 Export View</button>
-            <button class="btn-action secondary" onclick="exportFullDatabaseCSV()" title="Stream and export entire 51,000+ database records directly to CSV" style="font-weight:700;">⚡ Export Full DB</button>
+            <button class="btn-action secondary" onclick="exportFullDatabaseCSV()" title="Export all loaded Google Sheet records directly to CSV" style="font-weight:700;">⚡ Export Full Sheet</button>
           </div>
         </div>
 
@@ -1812,7 +1813,7 @@
             </div>
             <div class="col-filter-item">
               <label>Unit</label>
-              <input type="text" id="colFilterUnit" placeholder="e.g. Unit 1" oninput="applyFilters()">
+              <input type="text" id="colFilterUnit" placeholder="e.g. NC Room 106" oninput="debouncedApplyFilters()">
             </div>
             <div class="col-filter-item">
               <label>QTC Name</label>
@@ -1822,19 +1823,19 @@
             </div>
             <div class="col-filter-item">
               <label>Yubikey Email</label>
-              <input type="text" id="colFilterYubikey" placeholder="e.g. user@yubikey" oninput="applyFilters()">
+              <input type="text" id="colFilterYubikey" placeholder="e.g. user@meti.ai" oninput="debouncedApplyFilters()">
             </div>
             <div class="col-filter-item">
               <label>Labeler Name</label>
-              <input type="text" id="colFilterLabeler" placeholder="Labeler name..." oninput="applyFilters()">
+              <input type="text" id="colFilterLabeler" placeholder="Labeler name..." oninput="debouncedApplyFilters()">
             </div>
             <div class="col-filter-item">
               <label>National ID</label>
-              <input type="text" id="colFilterNationalId" placeholder="14-digit ID..." oninput="applyFilters()">
+              <input type="text" id="colFilterNationalId" placeholder="14-digit ID..." oninput="debouncedApplyFilters()">
             </div>
             <div class="col-filter-item">
               <label>PC No</label>
-              <input type="text" id="colFilterPcNo" placeholder="PC number..." oninput="applyFilters()">
+              <input type="text" id="colFilterPcNo" placeholder="PC number..." oninput="debouncedApplyFilters()">
             </div>
             <div class="col-filter-item">
               <label>Modality</label>
@@ -1994,7 +1995,7 @@
 
         <!-- Add New Queue Form -->
         <div class="admin-form-box">
-          <h4>➕ Add New Queue to Turso Database</h4>
+          <h4>➕ Add New Queue (Google Sheets Sync)</h4>
           <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
             <input type="text" id="adminNewQueueName" placeholder="Enter Queue Name (e.g. sc3_full_scene_lanes_3d_v4)" style="flex:2; min-width:280px; padding:10px 14px; border:1.5px solid var(--border); border-radius:6px; font-size:0.9rem;">
             <input type="text" id="adminQueueHighlight" class="form-input" placeholder="Highlight tag (e.g. v4, parallel, 3d_only...)" style="flex:1; min-width:180px; padding:10px 14px; border:1.5px solid var(--border); border-radius:6px; font-size:0.85rem;">
@@ -2021,7 +2022,7 @@
               </tr>
             </thead>
             <tbody id="queuesAdminTableBody">
-              <tr><td colspan="5" style="text-align:center; padding:18px; color:var(--text-muted);">Loading queues from Turso...</td></tr>
+              <tr><td colspan="5" style="text-align:center; padding:18px; color:var(--text-muted);">Loading queues from Google Sheet...</td></tr>
             </tbody>
           </table>
         </div>
@@ -2036,14 +2037,14 @@
         <div class="admin-mgmt-header">
           <div>
             <div class="admin-mgmt-title">👥 Manage QTC Team</div>
-            <div class="admin-mgmt-desc">Add new QTC members or remove existing ones by shift. Immediately saves to Turso and appears in the station form card!</div>
+            <div class="admin-mgmt-desc">Active QTC members derived directly from the Google Sheet.</div>
           </div>
           <button class="btn-action" onclick="loadLiveQTCAdmin()">🔄 Refresh QTCs</button>
         </div>
 
         <!-- Add New QTC Form -->
         <div class="admin-form-box">
-          <h4>➕ Add New QTC Member to Turso Database</h4>
+          <h4>➕ Add New QTC Member (Google Sheets Sync)</h4>
           <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
             <select id="adminNewQTCShift" style="padding:10px 14px; border:1.5px solid var(--border); border-radius:6px; font-size:0.9rem; min-width:140px;">
               <option value="Morning">Morning</option>
@@ -2089,7 +2090,7 @@
               </tr>
             </thead>
             <tbody id="qtcAdminTableBody">
-              <tr><td colspan="6" style="text-align:center; padding:18px; color:var(--text-muted);">Loading QTC members from Turso...</td></tr>
+              <tr><td colspan="6" style="text-align:center; padding:18px; color:var(--text-muted);">Loading QTC members from Google Sheet...</td></tr>
             </tbody>
           </table>
         </div>
@@ -2546,10 +2547,18 @@
 
   <script>
     // ============================================================
-    // MEEG UNIFIED SECURE BACKEND API CLIENT
-    // Zero database credentials or tokens exposed to the browser
+    // MEEG ZERO-DATABASE GOOGLE SHEETS RUNTIME CLIENT
+    // Single Source of Truth: Google Sheets (via SheetsDataService)
     // ============================================================
-    var API_BASE = (window.APP_CONFIG && window.APP_CONFIG.API_BASE) || window.MEEG_API_URL || localStorage.getItem("meeg_api_url") || "https://meeg-secure-api.islamyasser424.workers.dev";
+    var API_BASE = (window.APP_CONFIG && window.APP_CONFIG.SHEETS_API_BASE) || "";
+    var _filterDebounceTimer = null;
+    function debouncedApplyFilters() {
+      if (_filterDebounceTimer) clearTimeout(_filterDebounceTimer);
+      _filterDebounceTimer = setTimeout(function() {
+        if (typeof applyFilters === "function") applyFilters();
+      }, 200);
+    }
+    window.debouncedApplyFilters = debouncedApplyFilters;
 
     function getAuthToken() {
       return sessionStorage.getItem("meeg_auth_token") || "";
@@ -2680,7 +2689,7 @@
     // ============================================================
     var PAGE_KEYS = [
       { key: "tasks", label: "Tasks", title: "📋 Operational Tasks & Telemetry", sub: "Real-time task submissions, QA verification logs & full database search" },
-      { key: "queues", label: "Manage QA", title: "🗂️ Manage Queues (QA)", sub: "Add new queues or manage active ones in Turso database" },
+      { key: "queues", label: "Manage QA", title: "🗂️ Manage Queues (QA)", sub: "View active queues derived from Google Sheets" },
       { key: "qtc", label: "Manage QTC", title: "👥 Manage QTC Members", sub: "Add new QTC members or remove existing ones by shift" },
       { key: "users", label: "Manage Users", title: "🔐 Manage Users & Permissions", sub: "Create accounts, set passwords, and customize page visibility per user", adminOnly: true },
       { key: "overview", label: "Overview", title: "▦ Executive Overview", sub: "High-level KPIs, sparklines, categories, and submission targets", isAnalytics: true, hash: "#dashboard" },
