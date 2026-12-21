@@ -2526,3 +2526,104 @@ html[data-theme=dark] .uf-header-badge {
     grid-template-columns: 1fr !important;
   }
 }
+
+/* ==========================================================================
+   MOBILE DIMENSIONS HARDENING (Zero Overflow on 320px - 768px Phones)
+   Overrides inline wide min-width / grid-template-columns from dynamic HTML
+   ========================================================================== */
+@media (max-width: 768px) {
+  #panelAnalytics,
+  #panelAnalytics > div,
+  .ux-overview,
+  .daily-queue-card,
+  .ux-panel,
+  .sec,
+  .an-cat-card,
+  .universal-filter-panel,
+  .uf-ctrl-box,
+  .uf-ctrl-date {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .daily-queue-card,
+  .ux-panel,
+  .sec {
+    padding: 14px 12px !important;
+    border-radius: 12px !important;
+    overflow: hidden;
+  }
+
+  .daily-queue-card-head {
+    gap: 8px !important;
+    margin-bottom: 12px !important;
+  }
+  .daily-queue-card-head h3 {
+    font-size: 15px !important;
+    flex-wrap: wrap;
+  }
+
+  .daily-toolbar-row {
+    padding: 10px !important;
+    gap: 8px !important;
+  }
+
+  /* Fix wide inline CSS grids (minmax(320px/340px/280px, 1fr)) on narrow phones */
+  #panelAnalytics [style*="minmax(340px"],
+  #panelAnalytics [style*="minmax(320px"],
+  #panelAnalytics [style*="minmax(300px"],
+  #panelAnalytics [style*="minmax(280px"],
+  #panelAnalytics [style*="minmax(230px"],
+  #panelAnalytics [style*="minmax(220px"],
+  #panelAnalytics [style*="minmax(210px"],
+  #panelAnalytics [style*="minmax(200px"] {
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+
+  /* Keep 2-col compact stats on phones >= 380px */
+  #panelAnalytics [style*="minmax(180px"],
+  #panelAnalytics [style*="minmax(130px"],
+  #panelAnalytics [style*="repeat(4, 1fr)"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  /* Filter inputs & selects: zero overflow + prevent iOS auto-zoom */
+  .uf-input-select,
+  .uf-input-date,
+  .uf-input-date-sm {
+    font-size: 16px !important;
+    min-height: 40px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  .uf-date-actions-wrap > div {
+    flex-wrap: wrap !important;
+    width: 100% !important;
+  }
+
+  /* Charts inside mobile panels */
+  .an-line {
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+  .an-line svg {
+    min-width: 300px !important;
+  }
+
+  /* Ensure every direct table wrapper scrolls smoothly instead of breaking page width */
+  #panelAnalytics table {
+    min-width: 0 !important;
+    width: 100%;
+  }
+  #panelAnalytics [style*="overflow-x:auto"],
+  #panelAnalytics [style*="overflow-x: auto"] {
+    max-width: 100% !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+}
