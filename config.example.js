@@ -7,9 +7,9 @@ window.APP_CONFIG = {
   // Or set to "/api/sheets" when serving via `npm start` (server.js with SWR API cache)
   SHEETS_API_BASE: "",
   GAS_WEBAPP_URL: "",
-  SHEET_ID: "1dzi5qNM9TC0wWCdph0o628VV1h1RlMdUCfgfxuxAMEw",
-  SHEET_GID: "1394210016",
-  SHEET_NAME: "Form Responses ",
+  SHEET_ID: "1UUz2m5wR-L3QEEPxGVj-YXjM3ctQK_XWaqkGg7CdMtc",
+  SHEET_GID: "0",
+  SHEET_NAME: "NEW Data Base",
   CACHE_TTL_SECONDS: 90,
   DEFAULT_WINDOW_DAYS: 7
 };

@@ -79,11 +79,32 @@ test('ignores empty / formula-only ghost rows without timestamp', () => {
   assert.equal(rec, null);
 });
 
-test('handles mixed date formats (M/D/YYYY, DD/MM/YYYY, ISO YYYY-MM-DD)', () => {
+test('handles mixed date formats (M/D/YYYY, DD/MM/YYYY, comma-separated AM/PM, ISO YYYY-MM-DD)', () => {
   assert.equal(SheetsDataService.parseMixedTimestamp('2/16/2026 8:12:50').isoDate, '2026-02-16');
   assert.equal(SheetsDataService.parseMixedTimestamp('16/02/2026 08:12:50').isoDate, '2026-02-16');
   assert.equal(SheetsDataService.parseMixedTimestamp('2026-02-16 08:12:50').isoDate, '2026-02-16');
   assert.equal(SheetsDataService.parseMixedTimestamp('2/16/2026 2:15:00 PM').hour, 14);
+  const commaTs = SheetsDataService.parseMixedTimestamp('11/01/2026, 12:01:20 AM');
+  assert.equal(commaTs.isoDate, '2026-11-01');
+  assert.equal(commaTs.hour, 0);
+  const dmyAm = SheetsDataService.parseMixedTimestamp('21/12/2026 03:54:55 AM');
+  assert.equal(dmyAm.isoDate, '2026-12-21');
+  assert.equal(dmyAm.hour, 3);
+});
+
+test('auto-detects and maps 17-column NEW Data Base schema strictly by index', () => {
+  const header = ['Timestamp', 'Shift', 'Unit', 'QTC Name', 'Yubikey Email', 'Labeler Name', 'National Id', 'Pc No', 'Modality', 'Queue Name', 'Task Link', 'Task ID', 'Object Count', 'Pass', 'Stage', 'Id', 'Created At'];
+  const row1 = ['11/01/2026, 12:01:20 AM', 'Night', 'NC Room 102', 'Mazen Arafa (N)', 'me710604@meti.ai', 'Omar Osama', '30607290100654', '92', 'Lane Line', 'r2s_sc3_3d_labeling__v4', 'https://labeling.robot.car/#/tasks/do/SellMapping/id/1466920792', '1466920792', '144', 'FP', 'Sellmapping Stage', 'uuid-1', '11/01/2026, 12:01:21 AM'];
+  const row2 = ['21/12/2026 03:54:55 AM', 'Over Night', 'NC Room 102', 'Mahmoud Ahmed (ON)', 'me876494@meti.ai', 'Youssef Mohamed', '', '', 'Lane Line', 'sc3_full_scene_lanes_only', 'https://labeling.robot.car/#/tasks/do/SellMappingQA/id/1471100220', '', '', 'QA', 'Sellmapping Stage', '130688', ''];
+  const out = SheetsDataService.ingestRawRows([header, row1, row2]);
+  assert.equal(out.schemaType, 'new_db_17');
+  assert.equal(out.records.length, 2);
+  assert.equal(out.records[0].isoDate, '2026-11-01');
+  assert.equal(out.records[0].numberOfObjects, 144);
+  assert.equal(out.records[0].fpQa, 'FP');
+  assert.equal(out.records[1].isoDate, '2026-12-21');
+  assert.equal(out.records[1].taskId, '1471100220');
+  assert.equal(out.records[1].fpQa, 'QA');
 });
 
 test('ingests Submit + Skip rows into canonicalTable, summary, and paginated query', () => {

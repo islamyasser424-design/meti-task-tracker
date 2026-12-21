@@ -3544,9 +3544,9 @@ parseCSVAsync=function(text){
 // ZERO-DB GOOGLE SHEETS DATA SERVICE INTEGRATION (SWR + Worker)
 // Single Source of Truth: Google Sheet (strict index mapping 0..19)
 // ============================================================
-const SHEET_ID = (typeof window !== 'undefined' && window.APP_CONFIG && window.APP_CONFIG.SHEET_ID) || '1dzi5qNM9TC0wWCdph0o628VV1h1RlMdUCfgfxuxAMEw';
-const SHEET_GID = (typeof window !== 'undefined' && window.APP_CONFIG && window.APP_CONFIG.SHEET_GID) || '1394210016';
-const SHEET_NAME = (typeof window !== 'undefined' && window.APP_CONFIG && window.APP_CONFIG.SHEET_NAME) || 'Form Responses ';
+const SHEET_ID = (typeof window !== 'undefined' && window.APP_CONFIG && window.APP_CONFIG.SHEET_ID) || '1UUz2m5wR-L3QEEPxGVj-YXjM3ctQK_XWaqkGg7CdMtc';
+const SHEET_GID = (typeof window !== 'undefined' && window.APP_CONFIG && window.APP_CONFIG.SHEET_GID !== undefined) ? String(window.APP_CONFIG.SHEET_GID) : '0';
+const SHEET_NAME = (typeof window !== 'undefined' && window.APP_CONFIG && window.APP_CONFIG.SHEET_NAME) || 'NEW Data Base';
 
 let _defaultWindowApplied = false;
 let _lastSheetsSyncedAt = 0;
@@ -3695,7 +3695,19 @@ loadData = function(force) {
     const isRevalidating = Boolean(meta && meta.fromCache && meta.stale);
     onCsvTable(payload.canonicalTable);
     _lastCsvHash = payload.csvHash || _lastCsvHash;
-    syncSubmissionsFromRecords(payload.records, payload.summary, payload.syncedAt, isRevalidating);
+    if (Array.isArray(payload.records)) {
+      syncSubmissionsFromRecords(payload.records, payload.summary, payload.syncedAt, isRevalidating);
+    } else {
+      window._sheetsSummary = payload.summary || null;
+      if (!_defaultWindowApplied && payload.summary && payload.summary.defaultWindow && payload.summary.defaultWindow.from && payload.summary.defaultWindow.to) {
+        if (!globalUnifiedFilters.date && !globalUnifiedFilters.from && !globalUnifiedFilters.to && payload.canonicalTable.length > 501) {
+          globalUnifiedFilters.from = payload.summary.defaultWindow.from;
+          globalUnifiedFilters.to = payload.summary.defaultWindow.to;
+        }
+        _defaultWindowApplied = true;
+      }
+      updateSheetsSyncBadge(payload.syncedAt || Date.now(), payload.canonicalTable.length - 1, isRevalidating);
+    }
     lastUpdateTs = payload.syncedAt || Date.now();
     if (typeof updateRelativeTime === 'function') updateRelativeTime();
     setTrafficLight(isRevalidating ? 'yellow' : 'green');

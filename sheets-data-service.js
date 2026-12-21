@@ -16,10 +16,10 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const SCHEMA_VERSION = 'sheets-v3-idx-0-19';
+  const SCHEMA_VERSION = 'sheets-v4-dual-idx';
   const IDB_NAME = 'meti_sheets_swr_db';
   const IDB_STORE = 'datasets';
-  const IDB_KEY = 'active_sheet_v3';
+  const IDB_KEY = 'active_sheet_v4';
 
   // Exact column indices (0..19) for Form Responses tab (GID: 1394210016)
   const COL = {
@@ -96,7 +96,7 @@
     const spaceIdx = s.indexOf(' ');
     const tIdx = s.indexOf('T');
     const sepIdx = spaceIdx > 0 ? spaceIdx : (tIdx > 0 ? tIdx : -1);
-    const datePart = sepIdx > 0 ? s.slice(0, sepIdx) : s;
+    const datePart = (sepIdx > 0 ? s.slice(0, sepIdx) : s).replace(/,+$/, '');
     const timePart = sepIdx > 0 ? s.slice(sepIdx + 1).trim() : '';
 
     if (datePart.length >= 8 && datePart.charCodeAt(4) === 45) {
@@ -478,25 +478,105 @@
     };
   }
 
+  // Exact column indices (0..16) for NEW Data Base tab (GID: 0)
+  const COL_NEW_DB = {
+    TIMESTAMP: 0,       // A
+    SHIFT: 1,           // B
+    UNIT: 2,            // C
+    QTC_NAME: 3,        // D
+    YUBIKEY_EMAIL: 4,   // E
+    LABELER_NAME: 5,    // F
+    NATIONAL_ID: 6,     // G
+    PC_NO: 7,           // H
+    MODALITY: 8,        // I
+    QUEUE_NAME: 9,      // J
+    TASK_LINK: 10,      // K
+    TASK_ID: 11,        // L
+    OBJECT_COUNT: 12,   // M
+    PASS: 13,           // N
+    STAGE: 14,          // O
+    ID: 15,             // P
+    CREATED_AT: 16      // Q
+  };
+
+  function detectSchemaType(headerRow) {
+    if (!Array.isArray(headerRow) || !headerRow.length) return 'form_responses';
+    const c6 = cleanSpaces(headerRow[6]).toLowerCase();
+    const c13 = cleanSpaces(headerRow[13]).toLowerCase();
+    const c14 = cleanSpaces(headerRow[14]).toLowerCase();
+    if (c6.indexOf('national') >= 0 || c13 === 'pass' || c14 === 'stage') {
+      return 'new_db_17';
+    }
+    return 'form_responses';
+  }
+
   /**
-   * Parse raw 2D array (from CSV or Google Sheets API v4 values) strictly by index 0..19.
+   * Map a row from the 17-column NEW Data Base schema (indices 0..16) strictly by index.
+   */
+  function mapNewDbRowByIndex(row, rowIdx) {
+    if (!row || !row.length) return null;
+    const rawTs = trimStr(row[COL_NEW_DB.TIMESTAMP]);
+    if (!rawTs) return null;
+
+    const tsInfo = parseMixedTimestamp(rawTs);
+    const taskLink = trimStr(row[COL_NEW_DB.TASK_LINK]);
+    const rawTaskId = trimStr(row[COL_NEW_DB.TASK_ID]);
+    const taskId = rawTaskId || extractTaskId(taskLink, rowIdx);
+    const rawObj = trimStr(row[COL_NEW_DB.OBJECT_COUNT]);
+    const numObj = rawObj ? (Number(rawObj.replace(/,/g, '')) || 0) : 0;
+    const stage = cleanSpaces(row[COL_NEW_DB.STAGE]);
+    const taskStatus = /skip/i.test(stage) ? 'Skipped' : 'Submitted';
+    const queueName = cleanSpaces(row[COL_NEW_DB.QUEUE_NAME]);
+
+    return {
+      id: trimStr(row[COL_NEW_DB.ID]) || taskId,
+      taskId: taskId,
+      timestamp: tsInfo.normalizedTimestamp || rawTs,
+      rawTimestamp: rawTs,
+      isoDate: tsInfo.isoDate,
+      hour: tsInfo.hour,
+      sortKey: tsInfo.sortKey,
+      shift: normalizeShift(row[COL_NEW_DB.SHIFT]),
+      rawShift: cleanSpaces(row[COL_NEW_DB.SHIFT]),
+      unit: cleanSpaces(row[COL_NEW_DB.UNIT]),
+      qtcName: cleanSpaces(row[COL_NEW_DB.QTC_NAME]),
+      yubikeyEmail: cleanSpaces(row[COL_NEW_DB.YUBIKEY_EMAIL]).toLowerCase(),
+      labelerName: cleanSpaces(row[COL_NEW_DB.LABELER_NAME]),
+      nationalId: cleanSpaces(row[COL_NEW_DB.NATIONAL_ID]),
+      pcNo: cleanSpaces(row[COL_NEW_DB.PC_NO]),
+      taskStatus: taskStatus,
+      modality: normalizeModality(row[COL_NEW_DB.MODALITY]),
+      queueName: queueName,
+      taskLink: taskLink,
+      numberOfObjects: Number.isFinite(numObj) && numObj >= 0 ? numObj : 0,
+      reasonForSkipping: '',
+      fpQa: normalizeFpQa(row[COL_NEW_DB.PASS]),
+      queueCode: stage
+    };
+  }
+
+  /**
+   * Parse raw 2D array (from CSV or Google Sheets API v4 values) strictly by index.
+   * Auto-detects 17-column NEW Data Base vs 20-column Form Responses (Submit H-L / Skip M-Q).
    */
   function ingestRawRows(rawTable, options) {
     const opts = options || {};
     const skipHeader = opts.skipHeader !== false;
+    const schemaType = opts.schemaType || (skipHeader && rawTable.length ? detectSchemaType(rawTable[0]) : 'form_responses');
+    const mapper = schemaType === 'new_db_17' ? mapNewDbRowByIndex : mapRowByIndex;
     const startIdx = skipHeader ? 1 : 0;
     const records = [];
     const canonicalTable = [CANONICAL_HEADERS];
 
     for (let i = startIdx; i < rawTable.length; i++) {
-      const rec = mapRowByIndex(rawTable[i], i);
+      const rec = mapper(rawTable[i], i);
       if (!rec) continue;
       records.push(rec);
       canonicalTable.push(recordToCanonicalRow(rec));
     }
 
     const summary = computeAggregations(records, opts.defaultWindowDays || 7);
-    return { records: records, canonicalTable: canonicalTable, summary: summary };
+    return { records: records, canonicalTable: canonicalTable, summary: summary, schemaType: schemaType };
   }
 
   function parseAndIngestCSV(csvText, options) {
@@ -634,6 +714,7 @@
     try {
       const code = [
         'const COL = ' + JSON.stringify(COL) + ';',
+        'const COL_NEW_DB = ' + JSON.stringify(COL_NEW_DB) + ';',
         'const CANONICAL_HEADERS = ' + JSON.stringify(CANONICAL_HEADERS) + ';',
         pad2.toString(),
         trimStr.toString(),
@@ -646,7 +727,9 @@
         parseCoalescedObjects.toString(),
         extractTaskId.toString(),
         parseCSVFast.toString(),
+        detectSchemaType.toString(),
         mapRowByIndex.toString(),
+        mapNewDbRowByIndex.toString(),
         recordToCanonicalRow.toString(),
         shiftDateISO.toString(),
         computeAggregations.toString(),
@@ -698,7 +781,7 @@
 
   function buildSheetUrls(sheetId, gid) {
     const base = 'https://docs.google.com/spreadsheets/d/' + encodeURIComponent(sheetId);
-    const g = encodeURIComponent(gid || '1394210016');
+    const g = encodeURIComponent(gid != null && gid !== '' ? String(gid) : '0');
     const cb = '&_cb=' + Date.now();
     return [
       base + '/gviz/tq?tqx=out:csv&headers=1&gid=' + g + cb,
@@ -741,8 +824,8 @@
   async function loadWithSWR(options) {
     const opts = options || {};
     const cfg = (typeof window !== 'undefined' && window.APP_CONFIG) ? window.APP_CONFIG : {};
-    const sheetId = opts.sheetId || cfg.SHEET_ID || '1dzi5qNM9TC0wWCdph0o628VV1h1RlMdUCfgfxuxAMEw';
-    const gid = opts.gid || cfg.SHEET_GID || '1394210016';
+    const sheetId = opts.sheetId || cfg.SHEET_ID || '1UUz2m5wR-L3QEEPxGVj-YXjM3ctQK_XWaqkGg7CdMtc';
+    const gid = (opts.gid !== undefined && opts.gid !== null && opts.gid !== '') ? String(opts.gid) : ((cfg.SHEET_GID !== undefined && cfg.SHEET_GID !== null && cfg.SHEET_GID !== '') ? String(cfg.SHEET_GID) : '0');
     const ttlMs = (opts.ttlSeconds || cfg.CACHE_TTL_SECONDS || 90) * 1000;
     const defaultWindowDays = opts.defaultWindowDays || cfg.DEFAULT_WINDOW_DAYS || 7;
     const force = Boolean(opts.force);
@@ -752,7 +835,7 @@
     let cached = _inMemory;
     if (!cached || cached.sheetId !== sheetId || cached.gid !== gid) {
       const fromIdb = await idbRead(IDB_KEY);
-      if (fromIdb && fromIdb.version === SCHEMA_VERSION && fromIdb.sheetId === sheetId && fromIdb.gid === gid && Array.isArray(fromIdb.records)) {
+      if (fromIdb && fromIdb.version === SCHEMA_VERSION && fromIdb.sheetId === sheetId && fromIdb.gid === gid && Array.isArray(fromIdb.canonicalTable)) {
         cached = fromIdb;
         _inMemory = cached;
       }
@@ -793,7 +876,16 @@
       };
 
       _inMemory = payload;
-      idbWrite(IDB_KEY, payload);
+      // Keep IndexedDB payload lean for 136k+ row sheets (avoid duplicating records + canonicalTable)
+      idbWrite(IDB_KEY, {
+        version: payload.version,
+        sheetId: payload.sheetId,
+        gid: payload.gid,
+        syncedAt: payload.syncedAt,
+        csvHash: payload.csvHash,
+        canonicalTable: payload.canonicalTable,
+        summary: payload.summary
+      });
       onData(payload, { fromCache: false, unchanged: false });
       return payload;
     })();

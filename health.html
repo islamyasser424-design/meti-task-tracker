@@ -287,8 +287,8 @@
 
   <script>
     const cfg = window.APP_CONFIG || {};
-    const SHEET_ID = cfg.SHEET_ID || "1dzi5qNM9TC0wWCdph0o628VV1h1RlMdUCfgfxuxAMEw";
-    const SHEET_GID = cfg.SHEET_GID || "1394210016";
+    const SHEET_ID = cfg.SHEET_ID || "1UUz2m5wR-L3QEEPxGVj-YXjM3ctQK_XWaqkGg7CdMtc";
+    const SHEET_GID = (cfg.SHEET_GID !== undefined && cfg.SHEET_GID !== null && cfg.SHEET_GID !== "") ? String(cfg.SHEET_GID) : "0";
     const GAS_WEBAPP_URL = cfg.GAS_WEBAPP_URL || "";
 
     document.getElementById("epWorker").textContent = "Zero-DB Mode (Google Sheets SWR)";

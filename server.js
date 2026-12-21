@@ -33,9 +33,9 @@ if (fs.existsSync(envPath)) {
 }
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
-const SHEET_ID = process.env.GOOGLE_SHEET_ID || '1dzi5qNM9TC0wWCdph0o628VV1h1RlMdUCfgfxuxAMEw';
-const SHEET_GID = process.env.GOOGLE_SHEET_GID || '1394210016';
-const SHEET_TAB_NAME = process.env.GOOGLE_SHEET_TAB_NAME || 'Form Responses ';
+const SHEET_ID = process.env.GOOGLE_SHEET_ID || '1UUz2m5wR-L3QEEPxGVj-YXjM3ctQK_XWaqkGg7CdMtc';
+const SHEET_GID = process.env.GOOGLE_SHEET_GID || '0';
+const SHEET_TAB_NAME = process.env.GOOGLE_SHEET_TAB_NAME || 'NEW Data Base';
 const SA_EMAIL = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || '';
 const SA_KEY = (process.env.GOOGLE_PRIVATE_KEY || '').replace(/\\n/g, '\n');
 const CACHE_TTL_SEC = parseInt(process.env.CACHE_TTL_SECONDS || '90', 10);
