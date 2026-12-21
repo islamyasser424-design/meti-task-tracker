@@ -2304,3 +2304,225 @@ html[data-theme=dark] .uf-header-badge {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--primary);
 }
+
+
+/* ==========================================================================
+   MOBILE PHONE & TOUCH OPTIMIZATIONS (320px - 768px)
+   Prevents overflow, eliminates iOS input zoom, enables smooth touch scroll
+   ========================================================================== */
+@media (max-width: 768px) {
+  .ux-overview,
+  .ux-section,
+  .gm-container,
+  .qa-container {
+    padding: 12px 10px 24px !important;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  .ux-heading {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 12px !important;
+    margin-bottom: 14px !important;
+  }
+
+  .ux-heading h2 {
+    font-size: 1.32rem !important;
+    line-height: 1.25;
+  }
+
+  .ux-header-actions,
+  .ux-tools {
+    width: 100%;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 6px;
+    padding-bottom: 2px;
+  }
+  .ux-header-actions::-webkit-scrollbar,
+  .ux-tools::-webkit-scrollbar {
+    display: none;
+  }
+  .ux-header-actions .btn,
+  .ux-tools .btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-height: 38px;
+    padding: 7px 12px;
+    font-size: 12px;
+    touch-action: manipulation;
+  }
+
+  /* Universal Filter Bar */
+  .universal-filter-panel {
+    padding: 12px !important;
+    border-radius: 14px !important;
+    margin-bottom: 14px !important;
+  }
+  .uf-header-row {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 8px !important;
+  }
+  .uf-header-left {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .uf-grid-controls {
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+  .uf-input-date,
+  .uf-input-date-sm,
+  .uf-select,
+  .daily-search-input,
+  .srch {
+    font-size: 16px !important; /* Prevents iOS Safari auto-zoom on focus */
+    min-height: 40px;
+    width: 100%;
+  }
+  .uf-presets-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    width: 100%;
+  }
+  .uf-preset-btn {
+    flex: 1 1 auto;
+    min-height: 36px;
+    padding: 6px 10px !important;
+    font-size: 12px !important;
+    touch-action: manipulation;
+  }
+  .uf-tags-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+  }
+  .uf-tags-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .uf-tag {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  /* KPI & Summary Grids */
+  .ux-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+  .ux-kpi {
+    min-height: 148px !important;
+  }
+  .ux-flipper {
+    height: 148px !important;
+  }
+  .ux-face {
+    padding: 14px 12px !important;
+  }
+  .ux-kpi strong {
+    font-size: 1.5rem !important;
+    margin: 6px 0 !important;
+  }
+
+  /* GM Report & Shift Cards */
+  .gm-24h-grid,
+  .gm-shift-summary-grid,
+  .shift-cards-grid,
+  .ov-charts-grid,
+  .an-charts-grid {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+  .gm-view-tabs,
+  .gm-shift-nav-bar,
+  .daily-mod-pills,
+  .shift-subtabs {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: none;
+    gap: 8px;
+    padding-bottom: 4px;
+    max-width: 100%;
+  }
+  .gm-view-tabs::-webkit-scrollbar,
+  .gm-shift-nav-bar::-webkit-scrollbar,
+  .daily-mod-pills::-webkit-scrollbar,
+  .shift-subtabs::-webkit-scrollbar {
+    display: none;
+  }
+  .gm-view-tabs button,
+  .gm-shift-nav-bar button,
+  .daily-pill-btn,
+  .shift-subtabs button {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+    min-height: 38px;
+    touch-action: manipulation;
+  }
+
+  .daily-toolbar-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+  .daily-search-box {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  /* Smooth Horizontal Scroll for All Data Tables */
+  .daily-queue-table-wrap,
+  .tbl-w,
+  .ux-table-wrap,
+  .table-responsive,
+  .gm-table-scroll {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    border-radius: 10px;
+  }
+  .daily-queue-table th,
+  .daily-queue-table td,
+  .tbl-w th,
+  .tbl-w td {
+    padding: 8px 10px !important;
+    font-size: 12px !important;
+    white-space: nowrap;
+  }
+
+  /* Responsive Charts & SVGs */
+  svg {
+    max-width: 100%;
+    height: auto;
+  }
+
+  /* Employee Drilldown Modal on Mobile */
+  #uxLabelerDetailModal > div,
+  .ux-modal-dialog,
+  .modal-card {
+    width: 96vw !important;
+    max-width: 96vw !important;
+    max-height: 92dvh !important;
+    margin: 2vh auto !important;
+    border-radius: 16px !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+}
+
+@media (max-width: 400px) {
+  .ux-grid {
+    grid-template-columns: 1fr !important;
+  }
+}

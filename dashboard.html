@@ -1501,17 +1501,149 @@
       line-height: 1;
     }
   
-    /* Phone / Mobile Responsive Optimizations */
-    @media (max-width: 768px) {
-      .app-layout { flex-direction: column !important; }
-      .sidebar { width: 100% !important; min-width: 100% !important; border-right: none !important; border-bottom: 1px solid var(--border); }
-      .side-nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px !important; }
-      .side-nav-btn { flex: 1 1 45%; padding: 6px 8px !important; font-size: 0.78rem !important; }
-      .main-content { padding: 10px 8px !important; }
-      .table-wrap { overflow-x: auto !important; -webkit-overflow-scrolling: touch !important; }
-      table { min-width: 550px; }
-      .admin-mgmt-card { padding: 12px 10px !important; }
-      .admin-form-box { padding: 10px !important; }
+    /* ============================================================ */
+    /* MOBILE & TABLET RESPONSIVE UX (Smooth Native-Like Experience) */
+    /* ============================================================ */
+    .mobile-sidebar-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.62);
+      backdrop-filter: blur(3px);
+      -webkit-backdrop-filter: blur(3px);
+      z-index: 1150;
+      opacity: 0;
+      transition: opacity 0.22s ease;
+    }
+    .mobile-sidebar-backdrop.open {
+      display: block;
+      opacity: 1;
+    }
+
+    @media (max-width: 1024px) {
+      html, body {
+        max-width: 100vw;
+        overflow-x: clip;
+      }
+      .app-layout {
+        width: 100%;
+        max-width: 100vw;
+        overflow-x: clip;
+      }
+      .side-nav {
+        position: fixed !important;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: 272px !important;
+        max-width: 82vw !important;
+        height: 100dvh !important;
+        z-index: 1200 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        flex-wrap: nowrap !important;
+        transform: translateX(-105%);
+        transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+        box-shadow: 12px 0 36px rgba(0, 0, 0, 0.45);
+        overscroll-behavior: contain;
+      }
+      .side-nav.open {
+        transform: translateX(0);
+      }
+      .side-nav-btn {
+        min-height: 44px;
+        padding: 10px 14px !important;
+        font-size: 0.9rem !important;
+        flex: none !important;
+        width: 100%;
+      }
+      .main-workspace {
+        margin-left: 0 !important;
+        width: 100% !important;
+        max-width: 100vw !important;
+        min-width: 0;
+      }
+      .mobile-toggle-btn {
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        width: 40px;
+        height: 40px;
+        min-width: 40px;
+        border-radius: 10px;
+        font-size: 1.15rem;
+        touch-action: manipulation;
+      }
+      .workspace-top-bar {
+        position: sticky;
+        top: 0;
+        z-index: 900;
+        padding: 10px 12px !important;
+        gap: 8px;
+        flex-wrap: nowrap;
+      }
+      .workspace-title-box {
+        min-width: 0;
+        flex: 1;
+        gap: 10px;
+      }
+      .workspace-title-box > div {
+        min-width: 0;
+        overflow: hidden;
+      }
+      .workspace-title {
+        font-size: 1.02rem !important;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .workspace-subtitle {
+        font-size: 0.72rem !important;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .workspace-top-actions {
+        flex-shrink: 0;
+        gap: 6px !important;
+      }
+      .workspace-content-body {
+        padding: 10px !important;
+        max-width: 100vw;
+        overflow-x: clip;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .workspace-subtitle {
+        display: none !important;
+      }
+      .workspace-sync-badge {
+        display: none !important;
+      }
+      .theme-toggle-btn,
+      .workspace-action-btn {
+        padding: 7px 10px !important;
+        font-size: 0.76rem !important;
+        min-height: 36px;
+        touch-action: manipulation;
+      }
+      .workspace-content-body {
+        padding: 8px 6px 24px !important;
+      }
+      .table-wrap {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+      }
+    }
+
+    @media (max-width: 400px) {
+      #themeToggleText {
+        display: none;
+      }
+      .workspace-title {
+        font-size: 0.92rem !important;
+      }
     }
 
   
@@ -1558,6 +1690,9 @@
 
   <!-- Main Dashboard App Layout -->
   <div class="app-layout" id="dashView" style="display:flex;">
+
+    <!-- Mobile Sidebar Backdrop -->
+    <div class="mobile-sidebar-backdrop" id="mobileSidebarBackdrop" onclick="closeMobileSidebar()"></div>
 
     <!-- Left Sidebar Navigation -->
     <aside class="side-nav" id="mainSidebar">
@@ -2791,6 +2926,9 @@
       if (tabName === "qtc") loadLiveQTCAdmin();
       if (tabName === "users" && (_currentUser && isAdminOrSuperRole(_currentUser.role))) loadUsersList();
 
+      // Auto-close mobile drawer when user picks a tab on phone/tablet
+      if (typeof closeMobileSidebar === "function") closeMobileSidebar();
+
       if (cfg.isAnalytics) {
         if (typeof window.switchAnalyticsWorkspace === "function") {
           window.switchAnalyticsWorkspace(cfg.hash || cfg.key || "#dashboard");
@@ -2823,7 +2961,20 @@ function refreshCurrentWorkspace() {
 
     function toggleMobileSidebar() {
       var sb = document.getElementById("mainSidebar");
-      if (sb) sb.classList.toggle("open");
+      var bd = document.getElementById("mobileSidebarBackdrop");
+      if (!sb) return;
+      var willOpen = !sb.classList.contains("open");
+      sb.classList.toggle("open", willOpen);
+      if (bd) bd.classList.toggle("open", willOpen);
+      document.body.style.overflow = willOpen ? "hidden" : "";
+    }
+
+    function closeMobileSidebar() {
+      var sb = document.getElementById("mainSidebar");
+      var bd = document.getElementById("mobileSidebarBackdrop");
+      if (sb) sb.classList.remove("open");
+      if (bd) bd.classList.remove("open");
+      document.body.style.overflow = "";
     }
 
     // ============================================================
